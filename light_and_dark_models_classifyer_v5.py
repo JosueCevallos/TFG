@@ -20,10 +20,28 @@ from scipy.stats import skew, kurtosis
 from sklearn.preprocessing import StandardScaler
 from sklearn.mixture import GaussianMixture
 from sklearn.preprocessing import StandardScaler
+from sklearn.preprocessing import MinMaxScaler
 
 from sklearn.ensemble import IsolationForest
 
 FIGURAS_DIR = "figuras_memoria"
+
+# Hiperparámetros de entrenamiento comunes
+EPOCHS = 20
+BATCH_SIZE = 84
+LATENT_DIM = 16
+
+# Hiperparámetros de diseño comunes a la CNN binaria y a la CNN de regresión
+# Parametros escogidos segun el articulo, modificar para experimentos con la arquitectura de la red
+CNN_BATCH_SIZE = 64
+CNN_NUM_CONV_LAYERS = 6
+CNN_NUM_FILTERS = 45
+CNN_KERNEL_SIZE = 12
+CNN_DENSE_INITIAL_UNITS = 188
+CNN_NUM_DENSE_LAYERS = 3
+CNN_DROPOUT_RATE = 0.18
+CNN_LEARNING_RATE = 5.2e-4
+#CNN Hiperparámetros
 
 def guardar_figura(nombre):
     """Guardar la figura actual"""
@@ -292,7 +310,8 @@ def estudio_datasets(light_dataset, dark_dataset,n_trazas,ventana_ini,ventana_fi
     # ===================================
     # Trazas LIGHT individuales en escala temporal (Con vs Sin Offset)
     # ===================================
-
+    #TESTING
+    """
     fig, axes = plt.subplots(n_trazas, 2, figsize=(18, 2 * n_trazas))
     if n_trazas == 1:
         axes = np.expand_dims(axes, axis=0)
@@ -375,11 +394,11 @@ def estudio_datasets(light_dataset, dark_dataset,n_trazas,ventana_ini,ventana_fi
     plt.tight_layout()
     #guardar_figura("comparativa_trazas_dark")
     plt.show()
-
+    """
     # ===================================
     # Subplots de Pulsos Medios (con vs sin offset)
     # ===================================
-
+    """
     mean_light = np.mean(light_dataset, axis=0)
     mean_dark = np.mean(dark_dataset, axis=0)
 
@@ -417,7 +436,7 @@ def estudio_datasets(light_dataset, dark_dataset,n_trazas,ventana_ini,ventana_fi
     plt.tight_layout()
     #guardar_figura("estudio_pulso_medio_ventana")
     plt.show()
-    
+    """
     return trazas_light_sin_offset, trazas_dark_sin_offset
 
 def seleccionar_ventana_muestras(LIGHT_PULSES, DARK_PULSES, n_samples, inicio, fin):
@@ -449,9 +468,9 @@ def seleccionar_ventana_muestras(LIGHT_PULSES, DARK_PULSES, n_samples, inicio, f
         trazas_light.append(traza[inicio:fin])
     for traza in DARK_PULSES[:n_samples]:
         trazas_dark.append(traza[inicio:fin])
-    for traza in LIGHT_PULSES[n_samples:]:
+    for traza in LIGHT_PULSES[n_samples:n_samples+500]: #SOLO PARA TESTING
         trazas_light_test.append(traza[inicio:fin])
-    for traza in DARK_PULSES[n_samples:]:
+    for traza in DARK_PULSES[n_samples:n_samples+500]: #SOLO PARA TESTING
         trazas_dark_test.append(traza[inicio:fin])
 
     input_len = fin - inicio
@@ -463,6 +482,9 @@ def seleccionar_ventana_muestras(LIGHT_PULSES, DARK_PULSES, n_samples, inicio, f
     # Primeras trazas LIGHT recortadas
     # ===================================
     # separación dinámica de marcas del eje X
+
+    #TESTING
+    """
     step_ticks = max(1, input_len // 5)
 
     plt.figure(figsize=(12, 6))
@@ -495,7 +517,7 @@ def seleccionar_ventana_muestras(LIGHT_PULSES, DARK_PULSES, n_samples, inicio, f
     ax.yaxis.set_major_locator(ticker.MultipleLocator(0.0025))
     ax.xaxis.set_major_locator(ticker.MultipleLocator(step_ticks))
     plt.show()
-
+    
     # ===================================
     # Pulsos medios
     # ===================================
@@ -516,7 +538,7 @@ def seleccionar_ventana_muestras(LIGHT_PULSES, DARK_PULSES, n_samples, inicio, f
     ax.xaxis.set_major_locator(ticker.MultipleLocator(step_ticks))
     plt.legend()
     plt.show()
-
+    """
     return np.array(trazas_light), np.array(trazas_dark), np.array(trazas_light_test), np.array(trazas_dark_test)
 
 def entrenar_modelo_cnn(X_light,X_dark,X_light_test,X_dark_test):
@@ -531,34 +553,38 @@ def entrenar_modelo_cnn(X_light,X_dark,X_light_test,X_dark_test):
     RETURNS:
         model : (tf.keras.Model) Modelo CNN entrenado.
         history : (tf.keras.callbacks.History) Historial de entrenamiento.
-        X_test_cnn : (np.ndarray) Conjunto de test para evaluación.
-        y_test_cnn : (np.ndarray) Etiquetas de test para evaluación.
+        X_test : (np.ndarray) Conjunto de test para evaluación.
+        y_test : (np.ndarray) Etiquetas de test para evaluación.
     """
     print("\n[Entrenamiento CNN Binaria]")
 
-    X_train_cnn,X_val_cnn,X_test_cnn,y_train_cnn,y_val_cnn,y_test_cnn = preparar_datos_cnn_binaria(X_light, X_dark, X_light_test, X_dark_test)
-    model = build_cnn(input_shape= X_train_cnn.shape[1:],num_conv_layers= 6,num_filters= 45,kernel_size= 5,
-                      dense_initial_units= 188, num_dense_layers= 3, dropout_rate= 0.18, learning_rate= 5.2e-4)
-    print(f"Train: {X_train_cnn.shape} | Val: {X_val_cnn.shape}")
-    #parametros escogidos segun el articulo, se pueden modificar para experimentar con la arquitectura de la red
-    history =model.fit(X_train_cnn, y_train_cnn,validation_data=(X_val_cnn, y_val_cnn),epochs=20,batch_size=99)
+    X_train, X_val, X_test, y_train, y_val, y_test = preparar_datos_cnn_binaria(X_light, X_dark, X_light_test, X_dark_test)
+    model = build_cnn(input_shape= X_train.shape[1:])
+    print(f"Train: {X_train.shape} | Val: {X_val.shape}")
+    history =model.fit(
+        X_train, y_train,
+        validation_data=(X_val, y_val),
+        epochs=EPOCHS,
+        batch_size=CNN_BATCH_SIZE,
+        shuffle=True
+        )
     model.summary()
 
     print("Entrenamiento de la red CNN completado.")
 
-    return model, history, X_test_cnn, y_test_cnn
+    return model, history, X_test, y_test
 
-def preparar_datos_cnn_binaria(X_light_cnn, X_dark_cnn, X_light_cnn_test,
-                    X_dark_cnn_test, test_size_val=0.2, random_state=42):
+def preparar_datos_cnn_binaria(X_light, X_dark, X_light_test,
+                    X_dark_test, val_size=0.2, random_state=42):
     """
     OBJ:Preparar los conjuntos de entrenamiento,
         validación y test para la CNN binaria.
     PARAMS:
-        X_light_cnn : (np.ndarray)Pulsos LIGHT de entrenamiento.
-        X_dark_cnn : (np.ndarray)Pulsos DARK de entrenamiento.
-        X_light_cnn_test : (np.ndarray)Pulsos LIGHT de test.
-        X_dark_cnn_test : (np.ndarray)Pulsos DARK de test.
-        test_size_val : (float)Porcentaje destinado a validación.
+        X_light : (np.ndarray)Pulsos LIGHT de entrenamiento.
+        X_dark : (np.ndarray)Pulsos DARK de entrenamiento.
+        X_light_test : (np.ndarray)Pulsos LIGHT de test.
+        X_dark_test : (np.ndarray)Pulsos DARK de test.
+        val_size : (float)Porcentaje destinado a validación.
         random_state : (int)Semilla para reproducibilidad.
     RETURNS:
         X_train, X_val, X_test,
@@ -566,36 +592,44 @@ def preparar_datos_cnn_binaria(X_light_cnn, X_dark_cnn, X_light_cnn_test,
     """
 
     # Variables dependientes
-    y_light = np.ones(len(X_light_cnn))
-    y_dark = np.zeros(len(X_dark_cnn))
-    y_light_test = np.ones(len(X_light_cnn_test))
-    y_dark_test = np.zeros(len(X_dark_cnn_test))
+    y_light = np.zeros(len(X_light), dtype=int)
+    y_dark = np.ones(len(X_dark), dtype = int)
+    y_light_test = np.zeros(len(X_light_test), dtype=int)
+    y_dark_test = np.ones(len(X_dark_test), dtype=int)
 
     # Combinar conjuntos
-    X = np.concatenate([X_light_cnn, X_dark_cnn], axis=0)
-    X_test = np.concatenate([X_light_cnn_test, X_dark_cnn_test],axis=0)
+    X = np.concatenate([X_light, X_dark], axis=0)
+    X_test = np.concatenate([X_light_test, X_dark_test],axis=0)
     y = np.concatenate([y_light, y_dark],axis=0)
     y_test = np.concatenate([y_light_test, y_dark_test],axis=0)
 
-    # Shuffle
-    indices = np.random.permutation(len(X))
-    X = X[indices]
-    y = y[indices]
+    #Normalización (pruebas)
+    scaler = MinMaxScaler()
+    X = scaler.fit_transform(X)[..., np.newaxis] #train
+    X_test = scaler.transform(X_test)[..., np.newaxis] #test
 
+    # Division y Shuffle
+    X_train, X_val, y_train, y_val = train_test_split(
+            X, y,
+            test_size=val_size,
+            stratify=y,
+            random_state=random_state)
+    
+    #Shuffle del conjunto de testing
     indices_test = np.random.permutation(len(X_test))
     X_test = X_test[indices_test]
     y_test = y_test[indices_test]
 
-    # Normalización (test con las estadísticas de train)
-    mean_train = np.mean(X)
-    std_train = np.std(X)
-    X = ((X - mean_train) / std_train)[..., np.newaxis]
-    X_test = ((X_test - mean_train) / std_train)[..., np.newaxis]
+    
+    #indices = np.random.permutation(len(X))
+    #X = X[indices]
+    #y = y[indices]
 
-    # Dividir conjunto Train / Validation
-    X_train, X_val, y_train, y_val = train_test_split(
-        X,y,test_size=test_size_val,stratify=y,
-        random_state=random_state)
+    # Normalización (test con las estadísticas de train)
+    #mean_train = np.mean(X)
+    #std_train = np.std(X)
+    #X = ((X - mean_train) / std_train)[..., np.newaxis]
+    #X_test = ((X_test - mean_train) / std_train)[..., np.newaxis]
 
     # Resumen
     print("\n===================================")
@@ -610,30 +644,28 @@ def preparar_datos_cnn_binaria(X_light_cnn, X_dark_cnn, X_light_cnn_test,
     print(f"y_val  : {y_val.shape}")
     print(f"y_test : {y_test.shape}")
 
-    return (X_train,X_val,X_test,y_train,y_val,y_test)
+    return (X_train, X_val, X_test, y_train, y_val, y_test)
 
-def build_cnn(input_shape, num_conv_layers, num_filters, kernel_size, dense_initial_units, 
-              
-              num_dense_layers, dropout_rate, learning_rate):
+def build_cnn(input_shape):
 
     model = models.Sequential()
 
     initializer = initializers.GlorotUniform()
 
     # Capas convolucionales
-    for i in range(num_conv_layers):
+    for i in range(CNN_NUM_CONV_LAYERS):
         if i == 0:
             model.add(layers.Conv1D(
-                filters=num_filters,
-                kernel_size=kernel_size,
+                filters=CNN_NUM_FILTERS,
+                kernel_size=CNN_KERNEL_SIZE,
                 activation='tanh',
                 kernel_initializer=initializer,
                 input_shape=input_shape
             ))
         else:
             model.add(layers.Conv1D(
-                filters=num_filters,
-                kernel_size=kernel_size,
+                filters=CNN_NUM_FILTERS,
+                kernel_size=CNN_KERNEL_SIZE,
                 activation='tanh',
                 kernel_initializer=initializer
             ))
@@ -643,14 +675,14 @@ def build_cnn(input_shape, num_conv_layers, num_filters, kernel_size, dense_init
     model.add(layers.Flatten())
 
     # Capas densas
-    units = dense_initial_units
-    for _ in range(num_dense_layers):
+    units = CNN_DENSE_INITIAL_UNITS
+    for _ in range(CNN_NUM_DENSE_LAYERS):
         model.add(layers.Dense(
             units,
             activation='relu',
             kernel_initializer=initializer
         ))
-        model.add(layers.Dropout(dropout_rate))
+        model.add(layers.Dropout(CNN_DROPOUT_RATE))
         units = units // 2
 
     # Salida binaria final
@@ -658,7 +690,7 @@ def build_cnn(input_shape, num_conv_layers, num_filters, kernel_size, dense_init
 
     # Compilación
     model.compile(
-        optimizer=tf.keras.optimizers.Adam(learning_rate=learning_rate),
+        optimizer=tf.keras.optimizers.Adam(learning_rate=CNN_LEARNING_RATE),
         loss='binary_crossentropy',
         metrics=['accuracy']
     )
@@ -682,24 +714,22 @@ def evaluar_cnn(model, history, X_test_cnn, y_test_cnn):
     print("\n")
 
     # Predicciones
-    y_proba = model.predict(X_test_cnn,verbose=0).flatten()
+    y_proba = model.predict(X_test_cnn, verbose=0).flatten()
     y_pred = (y_proba >= 0.5).astype(int)
-
     # Informe
-    print(classification_report(y_test_cnn,y_pred,target_names=["Dark", "Light"]))
+    print(classification_report(y_test_cnn,y_pred,target_names=["Light", "Dark"]))
 
     # Matriz de confusión
-    cm = confusion_matrix(y_test_cnn, y_pred)
+    cm = confusion_matrix(y_test_cnn.astype(int), y_pred)
 
     plt.figure(figsize=(5, 4))
-
     sns.heatmap(
         cm,
         annot=True,
         fmt="d",
         cmap="Blues",
-        xticklabels=["Dark", "Light"],
-        yticklabels=["Dark", "Light"]
+        xticklabels=["Light", "Dark"],
+        yticklabels=["Light", "Dark"]
     )
 
     plt.ylabel("Etiqueta real")
@@ -710,12 +740,10 @@ def evaluar_cnn(model, history, X_test_cnn, y_test_cnn):
     #guardar_figura("cnn_binaria_matriz_confusion")
     plt.show()
     print("\n")
-    # ROC
-    y_scores_anomalia = 1 - y_proba
-
+    # ROC (y_proba ya es P(Dark=1=anomalía), igual que y_test_cnn)
     fpr_cnn, tpr_cnn, thresholds = roc_curve(
-        1 - y_test_cnn,
-        y_scores_anomalia
+        y_test_cnn,
+        y_proba
     )
 
     roc_auc_cnn = auc(fpr_cnn, tpr_cnn)
@@ -743,8 +771,61 @@ def evaluar_cnn(model, history, X_test_cnn, y_test_cnn):
     plt.show()
 
     return y_proba, y_pred, roc_auc_cnn, fpr_cnn, tpr_cnn
-# ARQUITECTURA COMÚN DE LOS AUTOENCODERS
-def build_autoencoder(input_len, latent_dim):
+
+# ============================================================
+# BLOQUE FUNCIONES DE LOS AUTOENCODERS
+# 1. ARQUITECTURA DEL AUTOENCODER: REVISADA Y VALIDADA
+# 2. FUNCION PREPARAR DATOS AUTOENCODERS
+# ============================================================
+
+def prepara_datos_autoencoder(X_light, X_dark, X_light_test, X_dark_test, modelo):
+    """
+    OBJ: Prepara los conjuntos de entrenamiento y test para los autoencoders.
+    PARAMS:
+        X_light : (np.ndarray) Conjunto de datos LIGHT para entrenamiento (incluido Validacion).
+        X_dark : (np.ndarray) Conjunto de datos DARK para entrenamiento (incluido Validacion).
+        X_light_test : (np.ndarray) Conjunto de datos LIGHT para test.
+        X_dark_test : (np.ndarray) Conjunto de datos DARK para test.
+        modelo : (str) Tipo de autoencoder a entrenar ("light", "dark" o "combined").
+    RETURNS:
+        X_train, X_test, y_test
+    """
+    
+    # combinar conjuntos de test
+    X_test = np.concatenate([X_light_test, X_dark_test], axis=0)
+
+    # asignar conjuntos de entrenamiento y etiquetas según el tipo de modelo
+    if modelo in ["light", "combined"]:
+        # señal señal normal (light): 0, anómala (dark) : 1
+        y_test = np.concatenate([np.zeros(len(X_light_test), dtype=int), np.ones(len(X_dark_test), dtype=int)], axis=0)
+        if modelo == "light":
+            X_base = X_light
+        else: # combined
+            X_combined = np.concatenate([X_light, X_dark], axis=0)
+            X_base = X_combined
+    elif modelo == "dark":
+        # señal normal (dark): 0, anómala (light) : 1
+        y_test = np.concatenate([np.ones(len(X_light_test), dtype=int), np.zeros(len(X_dark_test), dtype=int)], axis=0)
+        X_base = X_dark
+    else:
+        raise ValueError("Modelo no reconocido. Debe ser 'light', 'dark' o 'combined'.")
+
+    # normalización
+    scaler = MinMaxScaler()
+    X_norm = scaler.fit_transform(X_base)[..., np.newaxis]  # Se ajusta al dataset correspondiente
+    X_test = scaler.transform(X_test)[..., np.newaxis]
+
+    # división del conjunto de entrenamiento en train y validation
+    X_train, X_val = train_test_split(X_norm, test_size=0.2, random_state=42)
+
+    #Shuffle del conjunto de testing
+    indices_test = np.random.permutation(len(X_test))
+    X_test = X_test[indices_test]
+    y_test = y_test[indices_test]
+
+    return X_train, X_val, X_test, y_test
+
+def build_autoencoder(input_len):
     """
     OBJ:
         Autoencoder convolucional 1D con adaptación automática de la
@@ -752,7 +833,6 @@ def build_autoencoder(input_len, latent_dim):
 
     PARAMS:
         input_len  : número de muestras por traza.
-        latent_dim : dimensión del espacio latente.
 
     RETURN:
         autoencoder, encoder
@@ -786,7 +866,7 @@ def build_autoencoder(input_len, latent_dim):
 
     x = layers.Flatten()(x)
 
-    bottleneck = layers.Dense(latent_dim,activation="relu",name="bottleneck")(x)
+    bottleneck = layers.Dense(LATENT_DIM,activation="relu",name="bottleneck")(x)
 
     # DECODER
 
@@ -821,7 +901,6 @@ def build_autoencoder(input_len, latent_dim):
 
     return autoencoder, encoder
 
-# BLOQUE FUNCIONES DE ENTRENAMIENTO PARA AUTOENCODER
 def entrenar_autoencoders(X_light, X_dark, X_light_test, X_dark_test):
     """
     OBJ: Entrena tres autoencoders: uno para pulsos LIGHT, otro para pulsos DARK y un tercero para ambos combinados.
@@ -829,82 +908,78 @@ def entrenar_autoencoders(X_light, X_dark, X_light_test, X_dark_test):
     RETURNS: Diccionario con los resultados de cada autoencoder."""
 
     """
-    PARA EL AUTOENCODER LIGHT-DARK, SE COMBINA EL CONJUNTO DE DATOS LIGHT+DARK PARA SU ENTRENAMIENTO
+    PARA EL AUTOENCODER COMBINED, SE COMBINA EL CONJUNTO DE DATOS LIGHT+DARK PARA SU ENTRENAMIENTO
     LA SUMA DE AMBOS CONJUNTOS DOBLA EL CONJUNTO DE ENTRENAMIENTO CON RESPECTO A LOS AUTOENCODERS LIGHT
     Y DARK POR SEPARADO, POR TANTO SE PERDERÍA LA OBJETIVIDAD DEL EXPERIMENTO.
-    SOLUCION: DE CADA TIPO ME QUEDO CON LA MITAD, PERO VAMOS A PROBAR QUE SUCEDE SI ENTRENO CON AMBOS (DOBLE)
     """
     resultados = {
-            "light": entrenar_autoencoder_light(X_light, X_dark),
-            "dark": entrenar_autoencoder_dark(X_light, X_dark),
+            "light": entrenar_autoencoder_light(X_light, X_dark, X_light_test, X_dark_test),
+            "dark": entrenar_autoencoder_dark(X_light, X_dark, X_light_test, X_dark_test),
             "combined": entrenar_autoencoder_combined(X_light, X_dark, X_light_test, X_dark_test)
             }
 
     return resultados
 
-def entrenar_autoencoder_light(X_light, X_dark):
+def entrenar_autoencoder_light(X_light, X_dark, X_light_test, X_dark_test):
 
-    autoencoder_light, encoder_light = build_autoencoder(X_light.shape[1], latent_dim=16)
+    autoencoder_light, encoder_light = build_autoencoder(X_light.shape[1])
     autoencoder_light.summary()
-    X_light_norm, [X_dark_for_ae_light_test], mean_l, std_l = normalizar(X_light, [X_dark])
-    X_light_train, X_light_val = train_test_split(X_light_norm, test_size=0.2, random_state=42)
-    print(f"Train light: {X_light_train.shape} | Val light: {X_light_val.shape}")
+    X_train, X_val, X_test, y_test = prepara_datos_autoencoder(X_light, X_dark, X_light_test, X_dark_test, modelo="light")
+    print(f"Train light: {X_train.shape} | Val light: {X_val.shape}")
     history_light = autoencoder_light.fit(
-        X_light_train, X_light_train,
-        validation_data=(X_light_val, X_light_val),
-        epochs=20,
-        batch_size=99,
+        X_train, X_train,
+        validation_data=(X_val, X_val),
+        epochs=EPOCHS,
+        batch_size=BATCH_SIZE,
         shuffle=True
     )
     print("Fin entrenamiento Autoencoder Light")
+
     return {"autoencoder": autoencoder_light,
             "encoder": encoder_light,
             "history": history_light,
-            "X_train": X_light_train,
-            "X_val": X_light_val,
-            "X_test": X_dark_for_ae_light_test,
-            "mean": mean_l,
-            "std": std_l}
+            "X_train": X_train,
+            "X_val": X_val,
+            "X_test": X_test,
+            "y_test": y_test #etiquetas de test para evaluación
+            }
 
-def entrenar_autoencoder_dark(X_light, X_dark):
-    autoencoder_dark, encoder_dark = build_autoencoder(X_light.shape[1], latent_dim=16)
+def entrenar_autoencoder_dark(X_light, X_dark, X_light_test, X_dark_test):
+    autoencoder_dark, encoder_dark = build_autoencoder(X_light.shape[1])
     autoencoder_dark.summary()
-    X_dark_norm, [X_light_for_ae_dark_test], mean_d, std_d = normalizar(X_dark, [X_light])
-    X_dark_train, X_dark_val = train_test_split(X_dark_norm, test_size=0.2, random_state=42)
-    print(f"Train dark: {X_dark_train.shape} | Val dark: {X_dark_val.shape}")
+    X_train, X_val, X_test, y_test = prepara_datos_autoencoder(X_light, X_dark, X_light_test, X_dark_test, modelo="dark")
+    print(f"Train dark: {X_train.shape} | Val dark: {X_val.shape}")
     history_dark = autoencoder_dark.fit(
-        X_dark_train, X_dark_train,
-        validation_data=(X_dark_val, X_dark_val),
-        epochs=20,
-        batch_size=99,
+        X_train, X_train,
+        validation_data=(X_val, X_val),
+        epochs=EPOCHS,
+        batch_size=BATCH_SIZE,
         shuffle=True
     )
     print("Fin entrenamiento Autoencoder Dark")
     return {"autoencoder": autoencoder_dark,
             "encoder": encoder_dark,
             "history": history_dark,
-            "X_train": X_dark_train,
-            "X_val": X_dark_val,
-            "X_test": X_light_for_ae_dark_test,
-            "mean": mean_d,
-            "std": std_d}
+            "X_train": X_train,
+            "X_val": X_val,
+            "X_test": X_test,
+            "y_test": y_test #etiquetas de test para evaluación
+            }
 
 def entrenar_autoencoder_combined(X_light, X_dark, X_light_test, X_dark_test):
     
-    autoencoder_combined, encoder_combined = build_autoencoder(X_light.shape[1], latent_dim=16)
+    autoencoder_combined, encoder_combined = build_autoencoder(X_light.shape[1])
     autoencoder_combined.summary()
     """mitad = len(X_light) // 2 #dark tiene el mismo tamaño
         X_light = X_light[:mitad]
         X_dark  =  X_dark[:mitad]"""
-    X_combined = np.concatenate([X_light, X_dark], axis=0)
-    X_combined_norm, [X_light_for_combined_test, X_dark_for_combined_test], mean_b, std_b = normalizar(X_combined, [X_light_test, X_dark_test])
-    X_combined_train, X_combined_val = train_test_split(X_combined_norm, test_size=0.2, random_state=42)
+    X_combined_train, X_combined_val, X_combined_test_norm, y_combined_test = prepara_datos_autoencoder(X_light, X_dark, X_light_test, X_dark_test, modelo="combined")
     print(f"Train combined: {X_combined_train.shape} | Val combined: {X_combined_val.shape}")
     history_combined = autoencoder_combined.fit(
         X_combined_train, X_combined_train,
         validation_data=(X_combined_val, X_combined_val),
-        epochs=20,
-        batch_size=99,
+        epochs=EPOCHS,
+        batch_size=BATCH_SIZE,
         shuffle=True
     )
     print("Fin entrenamiento Autoencoder Light + Dark")
@@ -913,18 +988,31 @@ def entrenar_autoencoder_combined(X_light, X_dark, X_light_test, X_dark_test):
             "history": history_combined,
             "X_train": X_combined_train,
             "X_val": X_combined_val,
-            "X_test": [X_light_for_combined_test, X_dark_for_combined_test],
-            "mean": mean_b,
-            "std": std_b}
+            "X_test": X_combined_test_norm,
+            "y_test": y_combined_test #etiquetas de test para evaluación
+            }
 
 def evaluar_autoencoders(resultados):
 
+    # ========== FUNCIONES DE PERDIDA DE CADA AUTOENCODER =============
     funciones_perdida_autoencoders(resultados["light"]["history"], resultados["dark"]["history"], resultados["combined"]["history"])
-    errores_autoencoders = calcula_error_reconstruccion_autoencoders(resultados)
-    comparar_roc_autoencoders(errores_autoencoders)
-    visualizar_scatterplots_autoencoders(resultados)
+    # == ERROR DE RECONSTRUCCION SOBRE X_val para posterior threshold ==
+    errores_validacion = calcular_error_reconstruccion_autoencoders(resultados)
+    resultados_roc = deteccion_anomalias(errores_validacion, resultados)
 
-    return errores_autoencoders
+    # Mejor variante (mayor AUC), la que se usará como "el Autoencoder" en
+    # la comparación final de todos los modelos (opción 10 del menú) —
+    # mismo criterio que evaluar_gmm().
+    mejor_variante = max(resultados_roc, key=lambda k: resultados_roc[k]["auc"])
+    r_mejor = resultados_roc[mejor_variante]
+    print(f"Mejor variante de Autoencoder: {r_mejor['titulo']} (AUC={r_mejor['auc']:.3f})")
+
+    return {
+        "roc_auc_ae": r_mejor["auc"],
+        "fpr_ae": r_mejor["fpr"],
+        "tpr_ae": r_mejor["tpr"],
+        "nombre_mejor_ae": r_mejor["titulo"],
+    }
 
 def funciones_perdida_autoencoders(history_light, history_dark, history_combined):
     """
@@ -955,54 +1043,141 @@ def funciones_perdida_autoencoders(history_light, history_dark, history_combined
         ax.grid(True, linewidth=0.4)
 
     plt.tight_layout()
-    #guardar_figura("autoencoders_curvas_perdida")
+    guardar_figura("autoencoders_curvas_perdida")
     plt.show()
 
-# ============================================================
-# EVALUACIÓN FINAL: ERROR DE RECONSTRUCCIÓN POR CLASE
-# ============================================================
-def calcula_error_reconstruccion_autoencoders(resultados):
+def error_reconstruccion(modelo, X):
+    """MAE por muestra.
+    PARAMS:
+        modelo : (keras.Model) Autoencoder entrenado.
+        X : (np.ndarray) Conjunto de datos a evaluar.
+    RETURNS:
+        errores : (np.ndarray) Error de reconstrucción por muestra.
+        X_pred : (np.ndarray) Reconstrucción de X por el autoencoder."""
+    X_pred = modelo.predict(X, verbose=0)
+    return np.mean(np.abs(X - X_pred), axis=(1, 2)), X_pred
+
+def calcular_error_reconstruccion_autoencoders(resultados):
+    """
+    OBJ: Calcula el error de reconstrucción de cada autoencoder sobre su conjunto de validación
+    PARAMS:
+        resultados : (dict) Diccionario con los resultados de cada autoencoder.
+    RETURNS:
+        errores_autoencoders : (dict) Diccionario con los errores de reconstrucción de cada autoencoder.
+    """
     # --- Autoencoder light ---
-    err_light_on_light, X_light_pred_onLight = error_reconstruccion(resultados["light"]["autoencoder"], resultados["light"]["X_val"])
-    err_light_on_dark, X_dark_pred_onLight  = error_reconstruccion(resultados["light"]["autoencoder"], resultados["light"]["X_test"]) #pulsos dark normalizados obtenidos de la normalizacion de los pulsos light
-
+    err_reconstruccion_light, X_light_pred_onLight = error_reconstruccion(resultados["light"]["autoencoder"], resultados["light"]["X_val"])
     # --- Autoencoder dark ---
-    err_dark_on_dark, X_dark_pred_onDark   = error_reconstruccion(resultados["dark"]["autoencoder"], resultados["dark"]["X_val"])
-    err_dark_on_light, X_light_pred_onDark  = error_reconstruccion(resultados["dark"]["autoencoder"], resultados["dark"]["X_test"]) #pulsos light normalizados obtenidoa de la normalizacion de los pulsos dark
-
-    # --- Autoencoder ambos pulsos (normalizamos pulsos light y dark)
-    #X_light_for_both = ((X_light - mean_b) / std_b)[..., np.newaxis]
-    err_both_on_light, X_light_pred_onBoth = error_reconstruccion(resultados["combined"]["autoencoder"], resultados["combined"]["X_test"][0])
-    err_both_on_dark,  X_dark_pred_onBoth  = error_reconstruccion(resultados["combined"]["autoencoder"], resultados["combined"]["X_test"][1]) #pulsos dark normalizados obtenidos de la normalizacion de los pulsos light
-
-    # Distribuciones de error
-    fig, axes = plt.subplots(1, 3, figsize=(16, 4))
-    configs_eval = [
-        (err_light_on_light, err_light_on_dark, 'Entrenado con Light', 'orange', 'black'),
-        (err_dark_on_light,  err_dark_on_dark, 'Entrenado con Dark',  'orange', 'black'),
-        (err_both_on_light,  err_both_on_dark, 'Entrenado con Light+Dark', 'orange', 'black')]
-
-    for ax, (err_l, err_d, title, c_l, c_d) in zip(axes, configs_eval):
-        ax.hist(err_l, bins=40, alpha=0.6, color=c_l, label='Light', density=True)
-        ax.hist(err_d, bins=40, alpha=0.6, color=c_d, label='Dark',  density=True)
-        ax.set_title(title)
-        ax.set_xlabel('Error de reconstrucción (MAE)')
-        ax.set_ylabel('Densidad')
-        ax.legend()
-        ax.grid(True, linewidth=0.4)
-
-    plt.suptitle('Distribución del error de reconstrucción por variante', y=1.02)
-    plt.tight_layout()
-    #guardar_figura("autoencoders_error_reconstruccion")
-    plt.show()
+    err_reconstruccion_dark, X_dark_pred_onDark = error_reconstruccion(resultados["dark"]["autoencoder"], resultados["dark"]["X_val"])
+    # --- Autoencoder combined ---
+    err_reconstruccion_combined, X_combined_pred_onCombined = error_reconstruccion(resultados["combined"]["autoencoder"], resultados["combined"]["X_val"])
 
     errores_autoencoders = {
-        "light":    {"err_on_light": err_light_on_light, "err_on_dark": err_light_on_dark},
-        "dark":     {"err_on_light": err_dark_on_light,  "err_on_dark": err_dark_on_dark},
-        "combined": {"err_on_light": err_both_on_light,   "err_on_dark": err_both_on_dark}
+        "light": {"err_val": err_reconstruccion_light, "X_pred": X_light_pred_onLight},
+        "dark": {"err_val": err_reconstruccion_dark, "X_pred": X_dark_pred_onDark},
+        "combined": {"err_val": err_reconstruccion_combined, "X_pred": X_combined_pred_onCombined}
     }
 
     return errores_autoencoders
+
+def deteccion_anomalias(errores_autoencoders, resultados):
+    """
+    OBJ: Detección de anomalías mediante el cálculo del error de reconstrucción
+         y la comparación con un umbral (threshold) para cada autoencoder. Se reprsentan también
+         otras medidas de rendimiento de cada autoencoder.
+    PARAMS:
+        errores_autoencoders : (dict) Diccionario con los errores de reconstrucción de cada autoencoder.
+        resultados : (dict) Diccionario con los resultados de cada autoencoder.
+    RETURNS:
+        resultados_roc : (dict) por variante, con fpr/tpr/auc/titulo (salida de curva_roc_y_AUC()
+                          para cada una), para poder elegir después la mejor variante.
+    """
+    # Calcular el umbral (threshold) para cada autoencoder
+    thresholds = {}
+    for variante in errores_autoencoders.keys():
+        thresholds[variante] = np.percentile(errores_autoencoders[variante]["err_val"], PERCENTILE_THRESHOLD)
+
+    # Evaluar el rendimiento de cada autoencoder en el conjunto de test
+    resultados_roc = {}
+    for variante in errores_autoencoders.keys():
+        X_test = resultados[variante]["X_test"]
+        y_test = resultados[variante]["y_test"]
+        err_reconstruccion_test, _ = error_reconstruccion(resultados[variante]["autoencoder"], X_test) #el segundo elemento es la reconstruccion, que no la necesitamos aquí
+
+        # Predicciones basadas en el umbral
+        y_pred = (err_reconstruccion_test > thresholds[variante]).astype(int)
+        # Informe de clasificación
+        print(f"\nInforme de clasificación para Autoencoder {variante.capitalize()}:")
+        print(classification_report(y_test, y_pred, target_names=["Normal", "Anomalía"]))
+        # Accuracy
+        accuracy = accuracy_score(y_test, y_pred)
+        print(f"Accuracy: {accuracy:.3f}")
+        # Histograma de errores de reconstruccion sobre X_test
+        histograma_error_reconstruccion(err_reconstruccion_test, y_test, thresholds[variante], f"Histograma — Autoencoder {variante.capitalize()}")
+        # Matriz de confusión
+        matriz_confusion(y_test, y_pred, f"Matriz de confusión — Autoencoder {variante.capitalize()}")
+        # Curva ROC
+        titulo_variante = f"Autoencoder {variante.capitalize()}"
+        fpr, tpr, roc_auc_variante = curva_roc_y_AUC(y_test, err_reconstruccion_test, f"Curva ROC — {titulo_variante}")
+        resultados_roc[variante] = {"fpr": fpr, "tpr": tpr, "auc": roc_auc_variante, "titulo": titulo_variante}
+
+    return resultados_roc
+
+def matriz_confusion(y_true, y_pred, title):
+    """
+    OBJ: Representa la matriz de confusión.
+    PARAMS:
+        y_true : (np.ndarray) Etiquetas verdaderas.
+        y_pred : (np.ndarray) Etiquetas predichas.
+        title : (str) Título de la gráfica.
+        labels : (list) Lista de etiquetas para los ejes.
+    RETURNS:
+        None
+    """
+    cm = confusion_matrix(y_true, y_pred)
+    plt.figure(figsize=(5, 4))
+    sns.heatmap(
+        cm,
+        annot=True,
+        fmt="d",
+        cmap="Blues",
+        xticklabels=["Normal", "Anomalía"],
+        yticklabels=["Normal", "Anomalía"]
+    )
+    plt.ylabel("Etiqueta real")
+    plt.xlabel("Etiqueta predicha")
+    plt.title(title)
+    plt.tight_layout()
+    guardar_figura(f"{title.replace(' ', '_').lower()}_matriz_confusion")
+    plt.show()
+
+def curva_roc_y_AUC(y_true, y_scores, title):
+    """
+    OBJ: Representa la curva ROC y calcula el AUC.
+    PARAMS:
+        y_true : (np.ndarray) Etiquetas verdaderas.
+        y_scores : (np.ndarray) Puntuaciones de predicción.
+        title : (str) Título de la gráfica.
+    RETURNS:
+        fpr, tpr : (np.ndarray) Puntos de la curva ROC.
+        roc_auc : (float) Área bajo la curva ROC.
+    """
+    fpr, tpr, _ = roc_curve(y_true, y_scores)
+    roc_auc = auc(fpr, tpr)
+
+    plt.figure(figsize=(7, 6))
+    plt.plot(fpr, tpr, color='seagreen', linewidth=2, label=f'ROC curve (AUC={roc_auc:.3f})')
+    plt.plot([0, 1], [0, 1], 'k--', linewidth=0.8)
+    plt.xlabel('Tasa de falsos positivos')
+    plt.ylabel('Tasa de verdaderos positivos')
+    plt.title(title)
+    plt.legend(loc='lower right')
+    plt.grid(True, linewidth=0.4)
+    plt.tight_layout()
+    guardar_figura(f"{title.replace(' ', '_').lower()}_roc")
+    plt.show()
+
+    return fpr, tpr, roc_auc
 
 def comparar_roc_autoencoders(errores_autoencoders):
     """
@@ -1043,6 +1218,29 @@ def comparar_roc_autoencoders(errores_autoencoders):
 
     return resultados_roc, mejor_variante
 
+def histograma_error_reconstruccion(err_reconstruccion_test, y_test, threshold, title):
+    """
+    OBJ: Representa el histograma del error de reconstrucción.
+    PARAMS:
+        err_reconstruccion_test : (np.ndarray) Error de reconstrucción sobre el conjunto de test.
+        y_test : (np.ndarray) Etiquetas verdaderas del conjunto de test.
+        threshold : (float) Umbral para la detección de anomalías.
+        title : (str) Título de la gráfica.
+    RETURNS:
+        None
+    """ 
+    plt.figure(figsize=(7, 6))
+    plt.hist(err_reconstruccion_test[y_test == 0], bins=30, alpha=0.5, label='Normal', color='orange')
+    plt.hist(err_reconstruccion_test[y_test == 1], bins=30, alpha=0.5, label='Anomalía', color='steelblue')
+    plt.axvline(threshold, color='red', linestyle='--', label=f'Threshold ({threshold:.3f})')
+    plt.xlabel('Error de reconstrucción (MAE)')
+    plt.ylabel('Frecuencia')
+    plt.title(title)
+    plt.legend()
+    plt.grid(True, linewidth=0.4)
+    plt.tight_layout()
+    guardar_figura(f"{title.replace(' ', '_').lower()}_histograma_error_reconstruccion")
+    plt.show()
 
 def calcular_roc_autoencoders(errores_autoencoders):
     """
@@ -1083,30 +1281,6 @@ def calcular_roc_autoencoders(errores_autoencoders):
 
     return resultados_roc
 
-def error_reconstruccion(modelo, X):
-    """MAE por muestra."""
-    X_pred = modelo.predict(X, verbose=0)
-    return np.mean(np.abs(X - X_pred), axis=(1, 2)), X_pred
-
-def normalizar(X_train, X_test_list):
-    """
-    OBJ: Normaliza el conjunto X_train con su propia media y
-        desviación. Aplica los mismos parámetros a cada array en X_test_list.
-        Añade canal de dimensión.
-    PARAMS:
-        X_train : (np.ndarray) Conjunto de entrenamiento.
-        X_test_list : (lista de np.ndarrady) Conjunto de testing.
-    RETURNS:
-        X_train_norm : (np.ndarray) Conjunto de entrenamiento normalizado.
-        X_test_ae  : (lista de np.ndarrady) Conjunto de testing normalizado.
-        mean : (float) Media del conjunto de entrenamiento.
-        std : (float) Desviación estándar del conjunto de entrenamiento.
-    """
-    mean = np.mean(X_train)
-    std  = np.std(X_train)
-    X_train_norm = ((X_train - mean) / std)[..., np.newaxis]
-    X_test_ae  = [((X - mean) / std)[..., np.newaxis] for X in X_test_list]
-    return X_train_norm, X_test_ae, mean, std
 # =============================================
 # SCATTER PLOTS DEL ESPACIO LATENTE (PCA 2D)
 # =============================================
@@ -1133,8 +1307,8 @@ def visualizar_scatterplots_autoencoders(resultados):
 
     scatter_latente(
         resultados["combined"]["encoder"],
-        resultados["combined"]["X_test"][0],
-        resultados["combined"]["X_test"][1],
+        resultados["combined"]["X_train"],
+        resultados["combined"]["X_test"],
         "Espacio latente — Entrenado con Light + Dark",
         "scatter_latente_combinado"
     )
@@ -1176,7 +1350,7 @@ def scatter_latente(encoder, X_light, X_dark, titulo, nombre_archivo):
     plt.show()
 
 # ==================================================
-# --- BLOQUE FUNCIONES DE ENTRENAMIENTO PARA GMM ---
+# === BLOQUE FUNCIONES DE ENTRENAMIENTO PARA GMM ===
 # ==================================================
  
 def normalizar_caracteristicas(F_train, F_test=None):
@@ -1199,9 +1373,6 @@ def normalizar_caracteristicas(F_train, F_test=None):
 
     return F_train_norm, F_test_norm, scaler
 
-# ==================================================
-#------------EXTRACCION DE CARACTERISTICAS ---------
-# ==================================================
 def extraer_caracteristicas(pulsos):
     """
     OBJ: Extraer un vector reducido de características para el GMM.
@@ -1279,7 +1450,6 @@ def comparar_bic(F_train, titulo, nombre_figura, max_componentes=10):
 
     return mejor_k
 
-
 def _entrenar_gmm_variante(F_train_norm, titulo, nombre_figura_bic):
     """Selecciona el nº de componentes vía BIC y entrena el GMM final de esa variante."""
     n_components = comparar_bic(F_train_norm, titulo, nombre_figura_bic)
@@ -1299,7 +1469,6 @@ def _entrenar_gmm_variante(F_train_norm, titulo, nombre_figura_bic):
     print(f"Iteraciones : {gmm.n_iter_}")
 
     return gmm
-
 
 def entrenar_gmm(X_light, X_dark):
     """
@@ -1367,13 +1536,11 @@ def entrenar_gmm(X_light, X_dark):
 
     return resultados
 
-
 def calcular_scores_gmm(gmm, F_light_norm, F_dark_norm):
     """Score de anomalía = log-verosimilitud negada (score alto = más anómalo)."""
     scores_light = -gmm.score_samples(F_light_norm)
     scores_dark  = -gmm.score_samples(F_dark_norm)
     return scores_light, scores_dark
-
 
 def evaluar_gmm(resultados):
     """
@@ -1647,7 +1814,6 @@ def fpr_en_tpr(fpr, tpr, tpr_objetivo):
     """
     return float(np.interp(tpr_objetivo, tpr, fpr))
 
-
 def tabla_operacion_modelos(modelos, tprs_objetivo=(0.95, 0.99)):
     """
     OBJ: Complementa el AUC (métrica agregada) con la FPR a puntos de
@@ -1689,7 +1855,6 @@ def tabla_operacion_modelos(modelos, tprs_objetivo=(0.95, 0.99)):
     print("0.99). Cuanto más bajo, mejor.")
 
     return filas
-
 
 def comparar_modelos(roc_auc_cnn, fpr_cnn, tpr_cnn,
                       errores_autoencoders,
@@ -1767,7 +1932,7 @@ def comparar_modelos(roc_auc_cnn, fpr_cnn, tpr_cnn,
     print("Comparación completada.")
 
 # ==================================================
-#------------ BLOQUE CNN DE REGRESION --------------
+# ============ BLOQUE CNN DE REGRESION =============
 # ==================================================
 def build_cnn_regresion(input_shape, num_conv_layers, num_filters,
                         kernel_size, dense_initial_units,
@@ -1893,21 +2058,21 @@ def entrenar_cnn_regresion(X_light, X_dark):
 
     cnn_reg = build_cnn_regresion(
         input_shape         = X_l_train.shape[1:],
-        num_conv_layers     = 6,
-        num_filters         = 45,
-        kernel_size         = 5,
-        dense_initial_units = 188,
-        num_dense_layers    = 3,
-        dropout_rate        = 0.18,
-        learning_rate       = 5.2e-4
+        num_conv_layers     = CNN_NUM_CONV_LAYERS,
+        num_filters         = CNN_NUM_FILTERS,
+        kernel_size         = CNN_KERNEL_SIZE,
+        dense_initial_units = CNN_DENSE_INITIAL_UNITS,
+        num_dense_layers    = CNN_NUM_DENSE_LAYERS,
+        dropout_rate        = CNN_DROPOUT_RATE,
+        learning_rate       = CNN_LEARNING_RATE
     )
     cnn_reg.summary()
 
     history_reg = cnn_reg.fit(
         X_l_train, y_l_train,
         validation_data=(X_l_val, y_l_val),
-        epochs=20,
-        batch_size=99,
+        epochs=EPOCHS,
+        batch_size=BATCH_SIZE,
         shuffle=True
     )
 
@@ -1924,7 +2089,6 @@ def entrenar_cnn_regresion(X_light, X_dark):
         "std_y": std_y
     }
 
-# EVALUACIÓN
 def evaluar_cnn_regresion(resultados_reg):
     """
     OBJ: Evaluar la CNN de regresión: curva de aprendizaje, distribución
@@ -2020,58 +2184,7 @@ def evaluar_cnn_regresion(resultados_reg):
 
     return err_reg_light, err_reg_dark, roc_auc_reg, fpr_reg, tpr_reg
 
+# ===========================================================
+# ====================== BLOQUE MAIN ========================
 
-# ===========================================================
-# ----------------------- BLOQUE MAIN -----------------------
-# ===========================================================
 main()
-
-"""División del conjunto de datos
-
-Incialmente trabajaremos con los 4722 pulsos. Sin embargo, para reducir la carga computacional durante el entrenamiento
-del modelo, se ha decidido seleccionar una ventana de muestras significativas. Para ello se ha calculado el pulso medio
-del conjunto de datos light y dark. Se observa que la media en ambos casos se centra en el margen de muestra de 1000 a 
-2000 muestras. Ajustando un poco más, se ha tomado como inicio 1300 como inicio. Se observa que los pulsos dark tienen
-mayor dispersión, para que el modelo tenga más información de los pulsos dark, se ha decidido, tomar como limite final, 2500.
-Además el usuario puede seleccionar con cuantas muestras quiere entrenar el modelo.
-
-"""
-
-"""## ----------- BLOQUE AUTOENCODERS ------------"""
-
-"""### Autoencoder 3 entrenado con pulsos Light y Dark
-
-Este autoencoder se entrena con los dos tipos de pulsos, al sumar ambos 1000 light + 1000 dark obtenemos que el
-autoencoder 3 se entrena con 2000 pulsos, el doble que los individuales. Se perdería la objetividad del experimento
-ya que uno de los modelos se entrena con más datos.
-solucion propuesta: de los 2000 pulsos de cada tipo elegiremos los 1000 primeros de cada tipo
-"""
-
-# AUTOENCODER 3: LIGHT + DARK
-
-"""**Conclusiones del entrenamiento de las 3 variantes de Autoencoder.**
-El primer Autoencdoer **solo** se ha entrenado con pulsos Light
-"""
-
-"""## Modelo Mixto Gaussiano (GMM)
-
-El GMM modela una distribución de probabilidad mediante combinación de gaussianas. La calidad de ese ajuste depende de la dimensionalidad de  
-los pulsos del conjunto de entrenamiento. En este caso 1200.
-
-Con 1200 dimensiones (muestras crudas), cada gaussiana necesita estimar una matriz de covarianza de 1200x1200 ≈ 720.000 parámetros. Con solo 1000 pulsos de entrenamiento, esto es un caso de "maldición de la dimensionalidad".
-
-**Solución: extraer las características más relevantes.**
-
-"""
-
-"""### CNN de regresión
-
-La otra alternativa que se sugiere en el artículo, es usar la CNN como modelo de regresión. En este caso, en lugar de calsificar el pulso como 
-Light o Dark (salida binaria, 1 ó 0). El modelo tratará de predecir la engergía que tiene un pulso de Light (salida continua, un número). 
-La detección de fondo se hace indirectamente, si el modelo predice bien la energía de un pulso de luz es porque se parece a la señal. Si la predicción
-es mala, es porque la morfología del pulso es diferente, Fondo.
-Para la regresión debemos elegir que característica es la que se tratará de rpedecir (el target). El artículo menciona directamente el Vmin y el FFT.
-
-Sin embargo, como en el pipeline no se ha implementado el ajuste en frecuencia, la alternativa directa es usar el mínimo de voltaje de la traza (V_min), que 
-es el valor del pico del pulso en dominio temporal y es proporcional a la energía absorbida.
-"""
