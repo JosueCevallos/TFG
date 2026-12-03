@@ -12,7 +12,7 @@ import matplotlib.ticker as ticker
 from keras.layers import Conv1D
 from keras.models import Model
 import matplotlib.ticker as ticker
-from sklearn.metrics import roc_curve, auc, classification_report, confusion_matrix
+from sklearn.metrics import roc_curve, auc, classification_report, confusion_matrix, accuracy_score
 from sklearn.decomposition import PCA
 import seaborn as sns
 
