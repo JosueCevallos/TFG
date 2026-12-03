@@ -43,6 +43,16 @@ CNN_DROPOUT_RATE = 0.18
 CNN_LEARNING_RATE = 5.2e-4
 #CNN Hiperparámetros
 
+PERCENTILE_THRESHOLD = 95
+PERCENTILE_THRESHOLD_GMM = 7
+PERCENTILE_THRESHOLD_IF = 5
+
+# HIPERPARAMETROS ISOLATION FOREST
+N_ESTIMATORS = 100
+RANDOM_STATE = 42
+PERCENTIL_UMBRAL = 5  # Percentil bajo de puntuación de normalidad para detectar anomalías
+CONTAMINATION = 0.05  # Proporción de anomalías esperadas en los datos
+
 def guardar_figura(nombre):
     """Guardar la figura actual"""
     os.makedirs(FIGURAS_DIR, exist_ok=True)
@@ -152,16 +162,17 @@ def main():
         # --------------------------------------------------
         elif opcion == "7":
             print("\n[Módulo GMM]")
-            gmm = entrenar_gmm(X_light, X_dark)
+            resultados_gmm =  entrenar_gmm(X_light, X_dark, X_light_test, X_dark_test)
             print("Entrenamiento modelo GMM Completado.")
             print("Evaluación modelo GMM.")
-            resultados_gmm = evaluar_gmm(gmm)
+            resultados_gmm = evaluar_gmm(resultados_gmm)
         # --------------------------------------------------
         # 8. Isolation Forest
         # --------------------------------------------------
         elif opcion == "8":
             print("\n[Módulo Isolation Forest]")
-            resultados_if = entrenar_y_evaluar_isolation_forest(X_light, X_dark)
+            resultados_if_train = entrenar_isolation_forest(X_light)
+            resultados_if = evaluar_isolation_forest(resultados_if_train, X_light_test, X_dark_test)
 
         # --------------------------------------------------
         # 9. MODELO CNN DE REGRESION
@@ -175,11 +186,13 @@ def main():
         # --------------------------------------------------
         elif opcion == "10":
             print("\nComparación de modelos.")
-            comparar_modelos(roc_auc_cnn, fpr_cnn, tpr_cnn, errores_autoencoders, resultados_gmm["roc_auc_gmm"],
-                             resultados_gmm["fpr_gmm"], resultados_gmm["tpr_gmm"],
+            comparar_modelos(roc_auc_cnn, fpr_cnn, tpr_cnn,
+                             errores_autoencoders["roc_auc_ae"], errores_autoencoders["fpr_ae"], errores_autoencoders["tpr_ae"],
+                             resultados_gmm["roc_auc_gmm"], resultados_gmm["fpr_gmm"], resultados_gmm["tpr_gmm"],
                              resultados_if["roc_auc_if"], resultados_if["fpr_if"], resultados_if["tpr_if"],
                              roc_auc_reg, fpr_reg, tpr_reg,
-                             nombre_gmm=resultados_gmm["nombre_mejor_gmm"])
+                             nombre_gmm=resultados_gmm["nombre_mejor_gmm"],
+                             nombre_ae=errores_autoencoders["nombre_mejor_ae"])
 
         # --------------------------------------------------
 
@@ -774,8 +787,6 @@ def evaluar_cnn(model, history, X_test_cnn, y_test_cnn):
 
 # ============================================================
 # BLOQUE FUNCIONES DE LOS AUTOENCODERS
-# 1. ARQUITECTURA DEL AUTOENCODER: REVISADA Y VALIDADA
-# 2. FUNCION PREPARAR DATOS AUTOENCODERS
 # ============================================================
 
 def prepara_datos_autoencoder(X_light, X_dark, X_light_test, X_dark_test, modelo):
@@ -810,13 +821,16 @@ def prepara_datos_autoencoder(X_light, X_dark, X_light_test, X_dark_test, modelo
     else:
         raise ValueError("Modelo no reconocido. Debe ser 'light', 'dark' o 'combined'.")
 
-    # normalización
-    scaler = MinMaxScaler()
-    X_norm = scaler.fit_transform(X_base)[..., np.newaxis]  # Se ajusta al dataset correspondiente
-    X_test = scaler.transform(X_test)[..., np.newaxis]
+    # división del conjunto de entrenamiento en train y validation (sobre datos
+    # SIN normalizar, para que el scaler no vea nunca los datos de validación)
+    X_train_raw, X_val_raw = train_test_split(X_base, test_size=0.2, random_state=42)
 
-    # división del conjunto de entrenamiento en train y validation
-    X_train, X_val = train_test_split(X_norm, test_size=0.2, random_state=42)
+    # normalización: el scaler se ajusta solo con train y se reutiliza para
+    # validación y test (sin fuga de información)
+    scaler = MinMaxScaler()
+    X_train = scaler.fit_transform(X_train_raw)[..., np.newaxis]
+    X_val   = scaler.transform(X_val_raw)[..., np.newaxis]
+    X_test  = scaler.transform(X_test)[..., np.newaxis]
 
     #Shuffle del conjunto de testing
     indices_test = np.random.permutation(len(X_test))
@@ -1218,22 +1232,24 @@ def comparar_roc_autoencoders(errores_autoencoders):
 
     return resultados_roc, mejor_variante
 
-def histograma_error_reconstruccion(err_reconstruccion_test, y_test, threshold, title):
+def histograma_error_reconstruccion(err_reconstruccion_test, y_test, threshold, title, xlabel='Error de reconstrucción (MAE)'):
     """
-    OBJ: Representa el histograma del error de reconstrucción.
+    OBJ: Representa el histograma del score de test (error de reconstrucción,
+         log-verosimilitud, etc.) separado por clase real, con el umbral marcado.
     PARAMS:
-        err_reconstruccion_test : (np.ndarray) Error de reconstrucción sobre el conjunto de test.
+        err_reconstruccion_test : (np.ndarray) Score sobre el conjunto de test.
         y_test : (np.ndarray) Etiquetas verdaderas del conjunto de test.
         threshold : (float) Umbral para la detección de anomalías.
         title : (str) Título de la gráfica.
+        xlabel : (str) Etiqueta del eje X (depende de qué score se esté representando).
     RETURNS:
         None
-    """ 
+    """
     plt.figure(figsize=(7, 6))
     plt.hist(err_reconstruccion_test[y_test == 0], bins=30, alpha=0.5, label='Normal', color='orange')
     plt.hist(err_reconstruccion_test[y_test == 1], bins=30, alpha=0.5, label='Anomalía', color='steelblue')
     plt.axvline(threshold, color='red', linestyle='--', label=f'Threshold ({threshold:.3f})')
-    plt.xlabel('Error de reconstrucción (MAE)')
+    plt.xlabel(xlabel)
     plt.ylabel('Frecuencia')
     plt.title(title)
     plt.legend()
@@ -1431,7 +1447,10 @@ def comparar_bic(F_train, titulo, nombre_figura, max_componentes=10):
     bic = []
 
     for k in componentes:
-        gmm = GaussianMixture(n_components=k, covariance_type='full', random_state=42, n_init=5)
+        gmm = GaussianMixture(n_components=k, 
+                              covariance_type='full', 
+                              random_state=42, 
+                              n_init=5) # Varias inicializaciones para evitar mínimos locales malos del EM
         gmm.fit(F_train)
         bic.append(gmm.bic(F_train))
 
@@ -1470,7 +1489,7 @@ def _entrenar_gmm_variante(F_train_norm, titulo, nombre_figura_bic):
 
     return gmm
 
-def entrenar_gmm(X_light, X_dark):
+def entrenar_gmm(X_light, X_dark, X_light_test, X_dark_test):
     """
     OBJ: Entrena tres GMM (solo Light, solo Dark, y Light+Dark combinado),
          siguiendo el mismo esquema que entrenar_autoencoders(): tres
@@ -1478,7 +1497,7 @@ def entrenar_gmm(X_light, X_dark):
          número de componentes gaussianas de cada variante se selecciona
          automáticamente mediante el criterio BIC (ver comparar_bic()).
     PARAMS:
-        X_light, X_dark : (np.ndarray) Pulsos LIGHT y DARK de entrenamiento
+        X_light, X_dark, X_light_test, X_dark_test : (np.ndarray) Pulsos LIGHT y DARK de entrenamiento y prueba
                            (trazas crudas, sin canal).
     RETURNS:
         resultados : (dict) con el modelo, scaler y características de
@@ -1489,27 +1508,49 @@ def entrenar_gmm(X_light, X_dark):
     # Extracción de características (v_min, tau_rise, tau_decay)
     F_light = extraer_caracteristicas(X_light)
     F_dark  = extraer_caracteristicas(X_dark)
+    F_light_test = extraer_caracteristicas(X_light_test)
+    F_dark_test  = extraer_caracteristicas(X_dark_test)
     F_both  = np.vstack([F_light, F_dark])
 
     # Comprobación de NaN/Inf
     print(f"NaN en F_light: {np.isnan(F_light).sum()} | NaN en F_dark: {np.isnan(F_dark).sum()}")
     print(f"Inf en F_light: {np.isinf(F_light).sum()} | Inf en F_dark: {np.isinf(F_dark).sum()}")
+    print(f"NaN en F_both: {np.isnan(F_both).sum()} | Inf en F_both: {np.isinf(F_both).sum()}")
+    print(f"NaN en F_light_test: {np.isnan(F_light_test).sum()} | NaN en F_dark_test: {np.isnan(F_dark_test).sum()}")
+    print(f"Inf en F_light_test: {np.isinf(F_light_test).sum()} | Inf en F_dark_test: {np.isinf(F_dark_test).sum()}")
 
-    # División train/val de cada conjunto
-    F_light_train, F_light_val = train_test_split(F_light, test_size=0.2, random_state=42)
-    F_dark_train,  F_dark_val  = train_test_split(F_dark,  test_size=0.2, random_state=42)
-    F_both_train,  F_both_val  = train_test_split(F_both,  test_size=0.2, random_state=42)
+    X_test = np.vstack([F_light_test, F_dark_test])
+    y_true_light = np.concatenate([np.zeros(len(X_light_test), dtype=int), np.ones(len(X_dark_test), dtype=int)], axis=0) #pulsos light (normales-0) y pulsos dark (anomalías-1)
+    y_true_dark  = np.concatenate([np.ones(len(X_light_test), dtype=int), np.zeros(len(X_dark_test), dtype=int)], axis=0) # pulsos light (anomalías-1) y pulsos dark (normales-0)
+    y_true_combined = np.concatenate([np.zeros(len(X_light_test), dtype=int), np.ones(len(X_dark_test), dtype=int)], axis=0) # pulsos light (normales-0) y pulsos dark (anomalías-1)
+    #Primer bloque Light - segundo bloque dark
+    #Shuffle del conjunto de testing
+    indices_test = np.random.permutation(len(X_test))
+    X_test = X_test[indices_test]
+    y_true_light = y_true_light[indices_test]
+    y_true_dark = y_true_dark[indices_test]
+    y_true_combined = y_true_combined[indices_test]
+
+    # División train/val de cada conjunto (sobre las características SIN normalizar,
+    # para que el scaler no vea nunca los datos de validación)
+    F_light_train_raw, F_light_val_raw = train_test_split(F_light, test_size=0.2, random_state=42)
+    F_dark_train_raw,  F_dark_val_raw  = train_test_split(F_dark,  test_size=0.2, random_state=42)
+    F_both_train_raw,  F_both_val_raw  = train_test_split(F_both,  test_size=0.2, random_state=42)
 
     # Normalización: cada variante usa los estadísticos de SU PROPIO conjunto
-    # de entrenamiento; esos mismos estadísticos se reutilizan para
-    # normalizar la clase contraria en la evaluación (sin fuga de información).
-    F_light_train_norm, F_light_val_norm, scaler_light = normalizar_caracteristicas(F_light_train, F_light_val)
-    F_dark_train_norm,  F_dark_val_norm,  scaler_dark  = normalizar_caracteristicas(F_dark_train,  F_dark_val)
-    F_both_train_norm,  F_both_val_norm,  scaler_both  = normalizar_caracteristicas(F_both_train,  F_both_val)
+    # de entrenamiento (ya separado de validación); esos mismos estadísticos
+    # se reutilizan para normalizar validación y el test combinado (sin fuga
+    # de información).
+    F_light_train, F_light_val, scaler_light = normalizar_caracteristicas(F_light_train_raw, F_light_val_raw)
+    F_light_test_norm = scaler_light.transform(X_test)
+    F_dark_train,  F_dark_val,  scaler_dark  = normalizar_caracteristicas(F_dark_train_raw,  F_dark_val_raw)
+    F_dark_test_norm  = scaler_dark.transform(X_test)
+    F_both_train,  F_both_val,  scaler_both  = normalizar_caracteristicas(F_both_train_raw,  F_both_val_raw)
+    F_both_test_norm  = scaler_both.transform(X_test)
 
-    gmm_light = _entrenar_gmm_variante(F_light_train_norm, "GMM — Solo Light",     "gmm_bic_light")
-    gmm_dark  = _entrenar_gmm_variante(F_dark_train_norm,  "GMM — Solo Dark",      "gmm_bic_dark")
-    gmm_both  = _entrenar_gmm_variante(F_both_train_norm,  "GMM — Light + Dark",   "gmm_bic_combinado")
+    gmm_light = _entrenar_gmm_variante(F_light_train, "GMM — Solo Light",     "gmm_bic_light")
+    gmm_dark  = _entrenar_gmm_variante(F_dark_train,  "GMM — Solo Dark",      "gmm_bic_dark")
+    gmm_both  = _entrenar_gmm_variante(F_both_train,  "GMM — Light + Dark",   "gmm_bic_combinado")
 
     print("Entrenamiento GMM completado.")
 
@@ -1517,20 +1558,23 @@ def entrenar_gmm(X_light, X_dark):
         "light": {
             "modelo": gmm_light,
             "scaler": scaler_light,
-            "F_light_norm": F_light_val_norm,
-            "F_dark_norm": scaler_light.transform(F_dark_val),
+            "X_val": F_light_val,
+            "X_test": F_light_test_norm,
+            "y_true": y_true_light
         },
         "dark": {
             "modelo": gmm_dark,
             "scaler": scaler_dark,
-            "F_light_norm": scaler_dark.transform(F_light_val),
-            "F_dark_norm": F_dark_val_norm,
+            "X_val": F_dark_val,
+            "X_test": F_dark_test_norm,
+            "y_true": y_true_dark
         },
         "combined": {
             "modelo": gmm_both,
             "scaler": scaler_both,
-            "F_light_norm": scaler_both.transform(F_light_val),
-            "F_dark_norm": scaler_both.transform(F_dark_val),
+            "X_val": F_both_val,
+            "X_test": F_both_test_norm,
+            "y_true": y_true_combined
         },
     }
 
@@ -1547,169 +1591,188 @@ def evaluar_gmm(resultados):
     OBJ: Evalúa las 3 variantes de GMM (solo Light, solo Dark, Light+Dark):
          histogramas de score comparados y curva ROC/AUC de cada una. La
          clase considerada "anomalía" depende de con qué clase se entrenó
-         cada variante (con Light se entrena para reconocer Light como
-         normal y Dark como anomalía; con Dark, al revés).
+         cada variante.
     PARAMS:
         resultados : (dict) salida de entrenar_gmm().
     RETURNS:
-        resultados_gmm : (dict) con el detalle (fpr/tpr/auc) de las 3
-                          variantes y, para mantener compatibilidad con
-                          comparar_modelos(), las claves roc_auc_gmm /
-                          fpr_gmm / tpr_gmm / nombre_mejor_gmm apuntando
-                          a la variante con mayor AUC.
+        resultados_gmm : (dict) con las claves roc_auc_gmm / fpr_gmm /
+                          tpr_gmm / nombre_mejor_gmm de la variante con
+                          mayor AUC, para usar en comparar_modelos().
     """
     print("\n[Evaluación GMM]")
+    informes = {}
 
-    # (clave, título, clase considerada "anomalía" para esa variante)
-    variantes = [
-        ("light",    "GMM — Solo Light",   "dark"),
-        ("dark",     "GMM — Solo Dark",    "light"),
-        ("combined", "GMM — Light + Dark", "dark"),
-    ]
+    for variante, datos in resultados.items():
+        modelo = datos["modelo"]
+        X_val = datos["X_val"]
+        X_test = datos["X_test"]
+        y_true = datos["y_true"]
 
-    # Distribución de scores de las 3 variantes
-    fig, axes = plt.subplots(1, 3, figsize=(16, 4))
-    for ax, (clave, titulo, _) in zip(axes, variantes):
-        r = resultados[clave]
-        scores_light, scores_dark = calcular_scores_gmm(r["modelo"], r["F_light_norm"], r["F_dark_norm"])
-        r["scores_light"], r["scores_dark"] = scores_light, scores_dark
+        # 1. Log-verosimilitud en validación normal y cálculo del umbral
+        val_scores = modelo.score_samples(X_val)
+        threshold = np.percentile(val_scores, PERCENTILE_THRESHOLD_GMM)
 
-        ax.hist(scores_light, bins=40, alpha=0.6, color='orange', label='Light', density=True)
-        ax.hist(scores_dark,  bins=40, alpha=0.6, color='black',  label='Dark',  density=True)
-        ax.set_title(titulo)
-        ax.set_xlabel('Score de anomalía (-log-verosimilitud)')
-        ax.set_ylabel('Densidad')
-        ax.legend()
-        ax.grid(True, linewidth=0.4)
+        # 3. Log-verosimilitud en test y detección de anomalías (score < threshold -> 1)
+        test_scores = modelo.score_samples(X_test)
+        y_pred = (test_scores < threshold).astype(int)
 
-    plt.suptitle('Distribución del score de anomalía por variante', y=1.02)
-    plt.tight_layout()
-    #guardar_figura("gmm_distribucion_score")
-    plt.show()
+        # 4. Métricas
+        acc = accuracy_score(y_true, y_pred)
+        cm = confusion_matrix(y_true, y_pred)
+        report = classification_report(y_true, y_pred, target_names=["Normal", "Anomalía"])
 
-    # ROC de cada variante (positivo=1 -> clase considerada anómala en esa variante)
-    resultados_evaluacion = {}
-    for clave, titulo, clase_anomala in variantes:
-        r = resultados[clave]
-        scores = np.concatenate([r["scores_light"], r["scores_dark"]])
-        if clase_anomala == "dark":
-            y_true = np.concatenate([np.zeros(len(r["scores_light"])), np.ones(len(r["scores_dark"]))])
-        else:
-            y_true = np.concatenate([np.ones(len(r["scores_light"])), np.zeros(len(r["scores_dark"]))])
+        print(f"\n=== Evaluación GMM [{variante}] (percentil={PERCENTILE_THRESHOLD_GMM}, threshold={threshold:.4f}) ===")
+        print(f"Accuracy: {acc:.3f}")
+        print("Matriz de confusión:\n", cm)
+        print(report)
 
-        fpr, tpr, _ = roc_curve(y_true, scores)
-        roc_auc = auc(fpr, tpr)
-        resultados_evaluacion[clave] = {"fpr": fpr, "tpr": tpr, "auc": roc_auc, "titulo": titulo}
-        print(f"{titulo}: AUC = {roc_auc:.3f}")
+        # Histograma del score de test (log-verosimilitud) con el umbral
+        histograma_error_reconstruccion(test_scores, y_true, threshold, f"Histograma — GMM {variante.capitalize()}",
+                                         xlabel='Log-verosimilitud (score_samples)')
+
+        # Matriz de confusión (gráfica)
+        matriz_confusion(y_true, y_pred, f"Matriz de confusión — GMM {variante.capitalize()}")
+
+        # Curva ROC / AUC (score continuo = -log-verosimilitud, para que
+        # "más alto = más anómalo", igual criterio que autoencoders/IF/CNN regresión)
+        fpr, tpr, roc_auc_variante = curva_roc_y_AUC(y_true, -test_scores, f"Curva ROC — GMM {variante.capitalize()}")
+
+        informes[variante] = {
+            "threshold": threshold,
+            "val_scores": val_scores,
+            "test_scores": test_scores,
+            "y_true": y_true,
+            "y_pred": y_pred,
+            "confusion_matrix": cm,
+            "classification_report": report,
+            "accuracy": acc,
+            "fpr": fpr,
+            "tpr": tpr,
+            "auc": roc_auc_variante,
+        }
 
     # Mejor variante (mayor AUC), la que se usará como "el GMM" en la
-    # comparación final de todos los modelos (opción 10 del menú)
-    mejor_variante = max(resultados_evaluacion, key=lambda k: resultados_evaluacion[k]["auc"])
-    r_mejor = resultados_evaluacion[mejor_variante]
-    print(f"Mejor variante de GMM: {r_mejor['titulo']} (AUC={r_mejor['auc']:.3f})")
+    # comparación final de todos los modelos (opción 10 del menú) —
+    # mismo criterio que evaluar_autoencoders().
+    titulos_gmm = {"light": "GMM — Solo Light", "dark": "GMM — Solo Dark", "combined": "GMM — Light + Dark"}
+    mejor_variante = max(informes, key=lambda k: informes[k]["auc"])
+    r_mejor = informes[mejor_variante]
+    print(f"\nMejor variante de GMM: {titulos_gmm[mejor_variante]} (AUC={r_mejor['auc']:.3f})")
 
-    plt.figure(figsize=(7, 6))
-    plt.plot(r_mejor["fpr"], r_mejor["tpr"], color='purple', linewidth=2, label=f'{r_mejor["titulo"]} (AUC={r_mejor["auc"]:.3f})')
-    plt.plot([0, 1], [0, 1], 'k--', linewidth=0.8)
-    plt.xlabel('Tasa de falsos positivos')
-    plt.ylabel('Tasa de verdaderos positivos')
-    plt.title('Curva ROC — GMM (mejor variante)')
-    plt.legend()
-    plt.grid(True, linewidth=0.4)
-    plt.tight_layout()
-    #guardar_figura("gmm_roc")
-    plt.show()
-
-    # Comparación de las 3 variantes
-    colores = {"light": "steelblue", "dark": "darkorange", "combined": "seagreen"}
-    plt.figure(figsize=(8, 6))
-    for clave, titulo, _ in variantes:
-        r = resultados_evaluacion[clave]
-        plt.plot(r["fpr"], r["tpr"], color=colores[clave], linewidth=2, label=f'{titulo} (AUC={r["auc"]:.3f})')
-    plt.plot([0, 1], [0, 1], 'k--', linewidth=0.8)
-    plt.xlabel('Tasa de falsos positivos')
-    plt.ylabel('Tasa de verdaderos positivos')
-    plt.title('Comparación de las 3 variantes de GMM')
-    plt.legend()
-    plt.grid(True, linewidth=0.4)
-    plt.tight_layout()
-    #guardar_figura("gmm_roc_comparacion_variantes")
-    plt.show()
-
-    resultados_gmm = {
-        "light":    resultados_evaluacion["light"],
-        "dark":     resultados_evaluacion["dark"],
-        "combined": resultados_evaluacion["combined"],
-        # Compatibilidad con comparar_modelos(): se usa la mejor variante
-        "roc_auc_gmm":       r_mejor["auc"],
-        "fpr_gmm":           r_mejor["fpr"],
-        "tpr_gmm":           r_mejor["tpr"],
-        "nombre_mejor_gmm":  r_mejor["titulo"],
+    return {
+        "roc_auc_gmm":      r_mejor["auc"],
+        "fpr_gmm":          r_mejor["fpr"],
+        "tpr_gmm":          r_mejor["tpr"],
+        "nombre_mejor_gmm": titulos_gmm[mejor_variante],
     }
 
-    return resultados_gmm
-
-def entrenar_y_evaluar_isolation_forest(X_light, X_dark, n_estimators=100, contamination=0.05):
+def entrenar_isolation_forest(X_light):
     """
-    OBJ: Entrenar Isolation Forest sobre las trazas normalizadas (sin
-        extracción de características) y evaluar su capacidad de discriminación.
-        Entrena SOLO con el 80% de los pulsos LIGHT (mismo criterio que
-        Autoencoder-Light, GMM-Light y CNN de regresión), evaluando sobre el
-        20% de LIGHT restante (no visto en el ajuste) y sobre todos los DARK.
+    OBJ: Entrenar Isolation Forest sobre las trazas LIGHT normalizadas (sin
+         extracción de características). Reserva un 20% de Light como
+         validación (no vista en el ajuste, independiente del test final)
+         para calibrar después el umbral de clasificación — Opción B:
+         percentil sobre esta validación propia, igual criterio que el GMM
+         (ver PERCENTILE_THRESHOLD_GMM).
     PARAMS:
-        X_light, X_dark : (np.ndarray) Pulsos crudos (N, 1200), sin canal.
-        n_estimators : (int) Número de árboles de aislamiento.
-        contamination : (float) Fracción esperada de anomalías en el conjunto de entrenamiento.
+        X_light : (np.ndarray) Pulsos LIGHT crudos de entrenamiento (N, 1200), sin canal.
     RETURNS:
-        modelo_if : (IsolationForest) Modelo entrenado.
-        roc_auc_if : (float) AUC de la curva ROC.
-        fpr_if, tpr_if : (np.ndarray) Puntos de la curva ROC.
-        scores_light, scores_dark : (np.ndarray) Scores de anomalía (negativo del path length).
+        resultados : (dict) con el modelo entrenado, los parámetros de
+                     normalización (mean_if, std_if) y la validación Light
+                     ya normalizada (X_light_val_norm), necesarios para
+                     evaluar_isolation_forest().
     """
     print("\n[Entrenamiento Isolation Forest]")
 
-    # División train/val de LIGHT (mismo criterio que el resto de modelos de
-    # una clase: Autoencoder-Light, GMM-Light y CNN de regresión), para
-    # evaluar sobre pulsos LIGHT que el modelo no ha visto en el ajuste.
-    X_light_train, X_light_val = train_test_split(X_light, test_size=0.2, random_state=42)
+    X_light_train, X_light_val = train_test_split(X_light, test_size=0.2, random_state=RANDOM_STATE)
 
     # Normalización con parámetros del conjunto de entrenamiento LIGHT
     mean_if = np.mean(X_light_train)
     std_if  = np.std(X_light_train)
+    X_light_train_norm = (X_light_train - mean_if) / std_if
+    X_light_val_norm   = (X_light_val   - mean_if) / std_if
 
-    X_light_train_if_norm = (X_light_train - mean_if) / std_if
-    X_light_val_if_norm   = (X_light_val   - mean_if) / std_if
-    X_dark_if_norm        = (X_dark        - mean_if) / std_if
-
-    print(f"Shape light train para IF: {X_light_train_if_norm.shape}")
-    print(f"Shape light val para IF:   {X_light_val_if_norm.shape}")
-    print(f"Shape dark para IF:        {X_dark_if_norm.shape}")
+    print(f"Shape light train para IF: {X_light_train_norm.shape}")
+    print(f"Shape light val para IF:   {X_light_val_norm.shape}")
 
     modelo_if = IsolationForest(
-        n_estimators  = n_estimators,
+        n_estimators  = N_ESTIMATORS,
         max_samples   = 'auto',
-        contamination = contamination,
-        random_state  = 42,
+        contamination = CONTAMINATION,
+        random_state  = RANDOM_STATE,
         n_jobs        = -1
     )
-    modelo_if.fit(X_light_train_if_norm)
+    modelo_if.fit(X_light_train_norm)
     print("Entrenamiento completado.")
 
+    return {
+        "modelo": modelo_if,
+        "mean_if": mean_if,
+        "std_if": std_if,
+        "X_light_val_norm": X_light_val_norm,
+    }
+
+def evaluar_isolation_forest(resultados, X_light_test, X_dark_test):
+    """
+    OBJ: Evaluar Isolation Forest sobre el conjunto de test combinado
+         (X_light_test + X_dark_test), mismo criterio que el resto de modelos
+         del TFG (CNN binaria, GMM, autoencoders, CNN regresión).
+    PARAMS:
+        resultados : (dict) salida de entrenar_isolation_forest().
+        X_light_test, X_dark_test : (np.ndarray) Pulsos LIGHT y DARK de test, sin canal.
+    RETURNS:
+        resultados_if : (dict) modelo, roc_auc_if, fpr_if, tpr_if, scores_light, scores_dark.
+    """
     print("\n[Evaluación Isolation Forest]")
 
+    modelo_if = resultados["modelo"]
+    mean_if   = resultados["mean_if"]
+    std_if    = resultados["std_if"]
+    X_light_val_norm = resultados["X_light_val_norm"]
+
+    X_light_val_if_norm = (X_light_test - mean_if) / std_if
+    X_dark_if_norm       = (X_dark_test  - mean_if) / std_if
+
+    print(f"Shape light test para IF: {X_light_val_if_norm.shape}")
+    print(f"Shape dark test para IF:  {X_dark_if_norm.shape}")
+
     # score_samples: valores más negativos = más anómalos (evaluado sobre
-    # LIGHT de validación, no visto en el entrenamiento)
+    # el conjunto de test, no visto en el entrenamiento)
     scores_light = modelo_if.score_samples(X_light_val_if_norm)
     scores_dark  = modelo_if.score_samples(X_dark_if_norm)
 
     print(f"Score medio light: {np.mean(scores_light):.4f} ± {np.std(scores_light):.4f}")
     print(f"Score medio dark:  {np.mean(scores_dark):.4f} ± {np.std(scores_dark):.4f}")
 
-    # Distribución de scores
+    # Etiquetas reales: Dark = anomalía = 1, Light = normal = 0
+    labels_all = np.concatenate([
+        np.zeros(len(scores_light)),
+        np.ones(len(scores_dark))
+    ])
+
+    # Detección de anomalías (Opción B): percentil bajo del score_samples sobre
+    # la validación Light propia (no vista en el ajuste, independiente del
+    # test), igual criterio que PERCENTILE_THRESHOLD_GMM. score_samples bajo =
+    # camino corto = anomalía.
+    val_scores = modelo_if.score_samples(X_light_val_norm)
+    threshold_if = np.percentile(val_scores, PERCENTILE_THRESHOLD_IF)
+    print(f"Umbral (percentil={PERCENTILE_THRESHOLD_IF} de la validación Light): {threshold_if:.4f}")
+
+    scores_concat = np.concatenate([scores_light, scores_dark])
+    y_pred = (scores_concat < threshold_if).astype(int)
+
+    acc_if = accuracy_score(labels_all, y_pred)
+    report_if = classification_report(labels_all, y_pred, target_names=["Normal", "Anomalía"])
+    print(f"Accuracy (umbral por percentil de validación): {acc_if:.3f}")
+    print(report_if)
+
+    # Distribución de scores, con la línea del umbral (score_samples sin negar:
+    # a la izquierda del umbral = anomalía, camino corto; a la derecha = normal, camino largo)
     plt.figure(figsize=(8, 4))
-    plt.hist(-scores_light, bins=40, alpha=0.6, color='orange', density=True, label='Light')
-    plt.hist(-scores_dark,  bins=40, alpha=0.6, color='black',  density=True, label='Dark')
-    plt.xlabel('Score de anomalía (negativo del path length)')
+    plt.hist(scores_light, bins=40, alpha=0.6, color='orange', density=True, label='Light')
+    plt.hist(scores_dark,  bins=40, alpha=0.6, color='black',  density=True, label='Dark')
+    plt.axvline(threshold_if, color='red', linestyle='--', label=f'Threshold ({threshold_if:.3f})')
+    plt.xlabel('Score de anomalía (score_samples — más bajo = camino más corto = más anómalo)')
     plt.ylabel('Densidad')
     plt.title('Distribución del score de anomalía — Isolation Forest')
     plt.legend()
@@ -1718,12 +1781,13 @@ def entrenar_y_evaluar_isolation_forest(X_light, X_dark, n_estimators=100, conta
     #guardar_figura("isolation_forest_distribucion_score")
     plt.show()
 
-    # ROC: Dark = anomalía = 1, Light = normal = 0
-    scores_all = np.concatenate([-scores_light, -scores_dark])
-    labels_all = np.concatenate([
-        np.zeros(len(scores_light)),
-        np.ones(len(scores_dark))
-    ])
+    # Matriz de confusión (gráfica)
+    matriz_confusion(labels_all, y_pred, "Matriz de confusión — Isolation Forest")
+
+    # ROC: aquí SÍ se niega el score (-scores_concat), pero solo porque roc_curve()
+    # asume "score alto = clase positiva (anomalía)" — es una exigencia de esa
+    # función, no de la lógica de clasificación en sí (que usa el score sin negar).
+    scores_all = -scores_concat
 
     fpr_if, tpr_if, _ = roc_curve(labels_all, scores_all)
     roc_auc_if = auc(fpr_if, tpr_if)
@@ -1796,7 +1860,11 @@ def entrenar_y_evaluar_isolation_forest(X_light, X_dark, n_estimators=100, conta
         "fpr_if": fpr_if,
         "tpr_if": tpr_if,
         "scores_light": scores_light,
-        "scores_dark": scores_dark
+        "scores_dark": scores_dark,
+        "threshold_if": threshold_if,
+        "y_pred": y_pred,
+        "accuracy": acc_if,
+        "classification_report": report_if,
     }
 
     return resultados_if
@@ -1857,11 +1925,11 @@ def tabla_operacion_modelos(modelos, tprs_objetivo=(0.95, 0.99)):
     return filas
 
 def comparar_modelos(roc_auc_cnn, fpr_cnn, tpr_cnn,
-                      errores_autoencoders,
+                      roc_auc_ae, fpr_ae, tpr_ae,
                       roc_auc_gmm, fpr_gmm, tpr_gmm,
                       roc_auc_if, fpr_if, tpr_if,
                       roc_auc_reg, fpr_reg, tpr_reg,
-                      nombre_gmm='GMM'):
+                      nombre_gmm='GMM', nombre_ae='Autoencoder'):
     """
     OBJ: Visualizar las curvas ROC de todos los modelos entrenados, para
          comparar su capacidad de discriminación Light/Dark. Del
@@ -1871,11 +1939,12 @@ def comparar_modelos(roc_auc_cnn, fpr_cnn, tpr_cnn,
          apartados (Secciones de evaluación de Autoencoders y GMM).
     PARAMS:
         roc_auc_cnn, fpr_cnn, tpr_cnn : salida de evaluar_cnn().
-        errores_autoencoders : (dict) salida de calcula_error_reconstruccion_autoencoders().
+        roc_auc_ae, fpr_ae, tpr_ae : salida de evaluar_autoencoders() (ya es la mejor variante).
         roc_auc_gmm, fpr_gmm, tpr_gmm : salida de evaluar_gmm() (ya es la mejor variante).
-        roc_auc_if, fpr_if, tpr_if : salida de entrenar_y_evaluar_isolation_forest().
+        roc_auc_if, fpr_if, tpr_if : salida de evaluar_isolation_forest().
         roc_auc_reg, fpr_reg, tpr_reg: salida de entrenar_CNN_regresion
         nombre_gmm : (str) nombre de la variante de GMM representada (p.ej. "GMM — Solo Dark").
+        nombre_ae : (str) nombre de la variante de Autoencoder representada (p.ej. "Autoencoder Solo Light").
     """
     print("\n[Comparación de modelos]")
 
@@ -1905,17 +1974,10 @@ def comparar_modelos(roc_auc_cnn, fpr_cnn, tpr_cnn,
           label=f'CNN Regresión (AUC={roc_auc_reg:.3f})')
     modelos_roc.append(('CNN Regresión', fpr_reg, tpr_reg, roc_auc_reg))
 
-    # Autoencoder: se calculan las 3 variantes (mismo criterio de "clase
-    # anómala por variante" que calcular_roc_autoencoders()) pero solo se
-    # pinta la mejor (mayor AUC); la comparación de las 3 ya se muestra en
-    # su propio apartado (comparar_roc_autoencoders(), opción 6 del menú).
-    roc_ae_variantes = calcular_roc_autoencoders(errores_autoencoders)
-    mejor_variante_ae = max(roc_ae_variantes, key=lambda k: roc_ae_variantes[k]["auc"])
-    r_ae = roc_ae_variantes[mejor_variante_ae]
-
-    plt.plot(r_ae["fpr"], r_ae["tpr"], color='orange', linewidth=2,
-              label=f'{r_ae["titulo"]} (AUC={r_ae["auc"]:.3f})')
-    modelos_roc.append((r_ae["titulo"], r_ae["fpr"], r_ae["tpr"], r_ae["auc"]))
+    # Autoencoder (mejor variante, ya elegida en evaluar_autoencoders())
+    plt.plot(fpr_ae, tpr_ae, color='orange', linewidth=2,
+              label=f'{nombre_ae} (AUC={roc_auc_ae:.3f})')
+    modelos_roc.append((nombre_ae, fpr_ae, tpr_ae, roc_auc_ae))
 
     plt.plot([0, 1], [0, 1], 'k--', linewidth=0.8, label='Clasificador aleatorio')
     plt.xlabel('Tasa de falsos positivos')
@@ -2072,7 +2134,7 @@ def entrenar_cnn_regresion(X_light, X_dark):
         X_l_train, y_l_train,
         validation_data=(X_l_val, y_l_val),
         epochs=EPOCHS,
-        batch_size=BATCH_SIZE,
+        batch_size=CNN_BATCH_SIZE,
         shuffle=True
     )
 
@@ -2184,7 +2246,5 @@ def evaluar_cnn_regresion(resultados_reg):
 
     return err_reg_light, err_reg_dark, roc_auc_reg, fpr_reg, tpr_reg
 
-# ===========================================================
-# ====================== BLOQUE MAIN ========================
-
+# ================= BLOQUE MAIN ===============
 main()
