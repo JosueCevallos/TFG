@@ -96,3 +96,67 @@ en una variable llamada `fnr_cnn`. No rompía nada (se pasaba posicionalmente bi
 a `comparar_modelos`), pero el nombre confundía al leer el código.
 
 **Estado:** corregido — renombrada a `tpr_cnn`.
+
+## 🔴 Bug crítico 3 — `evaluar_gmm()` ya no calcula AUC/ROC: `KeyError` en la opción 10
+
+**Ubicación:** `evaluar_gmm` (~línea 1577)
+
+Tras simplificar la función para centrarse en la clasificación por umbral fijo
+(percentil 5 del score de validación), `evaluar_gmm()` dejó de calcular
+`roc_curve`/`auc` y de elegir la mejor variante (light/dark/combined). El
+diccionario que devuelve (`informes`) solo tiene `threshold`, `val_scores`,
+`test_scores`, `y_true`, `y_pred`, `confusion_matrix`, `classification_report`
+y `accuracy` por variante — ya no existen las claves `roc_auc_gmm` / `fpr_gmm`
+/ `tpr_gmm` / `nombre_mejor_gmm`.
+
+`main()` (opción 10) sigue leyendo esas claves:
+```python
+comparar_modelos(..., resultados_gmm["roc_auc_gmm"], resultados_gmm["fpr_gmm"],
+                 resultados_gmm["tpr_gmm"], ..., nombre_gmm=resultados_gmm["nombre_mejor_gmm"])
+```
+→ `KeyError` en cuanto se ejecuta la opción 10 después de entrenar/evaluar el GMM.
+
+Además de romper la opción 10, se pierde la métrica (AUC) independiente del
+umbral que el resto de modelos del proyecto (CNN, autoencoders, Isolation
+Forest, CNN regresión) sí reportan para poder comparase entre sí sin que el
+umbral elegido sesgue la comparación.
+
+Efectos colaterales menores de la misma simplificación: `calcular_scores_gmm()`
+ha quedado sin ningún llamador (código huérfano — `evaluar_gmm()` ahora usa
+`modelo.score_samples()` directamente), y el docstring de `evaluar_gmm()` sigue
+describiendo el retorno antiguo (`roc_auc_gmm`/`fpr_gmm`/`tpr_gmm`/`nombre_mejor_gmm`).
+
+**Estado:** pendiente de corregir.
+
+## 🟡 Bug metodológico — fuga de datos por normalizar antes de dividir train/val (GMM y Autoencoders)
+
+**Ubicación:** `entrenar_gmm` (~líneas 1524-1530) y `prepara_datos_autoencoder` (~líneas 818-824)
+
+En ambas funciones el `scaler` se ajusta (`fit`) sobre el conjunto **completo**
+de entrenamiento, y solo después se separa el 20% que se usará como
+validación:
+
+```python
+# entrenar_gmm (patrón repetido para light/dark/combined)
+F_light_norm, F_light_test_norm, scaler_light = normalizar_caracteristicas(F_light, X_test)  # fit sobre TODO F_light
+F_light_train, F_light_val = train_test_split(F_light_norm, test_size=0.2, random_state=42)   # split DESPUÉS
+
+# prepara_datos_autoencoder (patrón repetido para light/dark/combined)
+X_norm = scaler.fit_transform(X_base)[..., np.newaxis]        # fit sobre TODO X_base
+X_train, X_val = train_test_split(X_norm, test_size=0.2, random_state=42)  # split DESPUÉS
+```
+
+El 20% que acaba en `X_val`/`F_*_val` contribuye a calcular las estadísticas
+con las que luego se normaliza a sí mismo — exactamente la misma clase de fuga
+de información que ya se documentó y corrigió una vez en este proyecto (ver
+Bug crítico 2 y el borrador de conclusiones del TFG). El orden correcto es
+dividir primero y normalizar después, usando solo las estadísticas de train
+(como ya hace, p.ej., `preparar_datos_cnn_binaria`).
+
+Nota sobre severidad relativa: en el autoencoder el riesgo es mayor que en el
+GMM, porque usa `MinMaxScaler` (mínimo/máximo, determinados por un único punto
+extremo) sobre 1200 columnas, frente al `StandardScaler` (media/desviación,
+promediada sobre todos los puntos) usado en el GMM sobre solo 3 características.
+
+**Estado:** corregido — en ambas funciones se divide train/val antes de
+ajustar el scaler, que ahora se fija solo con las estadísticas de train.
