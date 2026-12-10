@@ -23,6 +23,7 @@ book.pdf
 *.out
 *.run.xml
 
+*.ipynb
 # archivos del otro portatil
 rootCourse/
 TFG.code-workspace
