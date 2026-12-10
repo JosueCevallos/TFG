@@ -8,7 +8,6 @@ BATCH_SIZE = 84
 LATENT_DIM = 16
 
 # Hiperparámetros de diseño comunes a la CNN binaria y a la CNN de regresión
-# Parametros escogidos segun el articulo, modificar para experimentos con la arquitectura de la red
 CNN_BATCH_SIZE = 64
 CNN_NUM_CONV_LAYERS = 6
 CNN_NUM_FILTERS = 45

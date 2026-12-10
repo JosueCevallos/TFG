@@ -58,7 +58,6 @@ def comprobar_pasos_previos(opcion, variables_locales):
             return False
     return True
 
-
 def main():
 
     # Variables de estado
@@ -92,7 +91,6 @@ def main():
         # --------------------------------------------------
         if not comprobar_pasos_previos(opcion, locals()):
             continue
-
         # --------------------------------------------------
         # 1. Mostrar jerarquía datasets
         # --------------------------------------------------
@@ -137,7 +135,6 @@ def main():
             errores_autoencoders = evaluar_autoencoders(resultados_autoencoders)
             print("Fin de la evaluación.")
             visualizar_scatterplots_autoencoders(resultados_autoencoders)
-
         # --------------------------------------------------
         # 7. GMM
         # --------------------------------------------------
@@ -174,11 +171,8 @@ def main():
                              resultados_reg_eval["roc_auc_reg"], resultados_reg_eval["fpr_reg"], resultados_reg_eval["tpr_reg"],
                              nombre_gmm=resultados_gmm["nombre_mejor_gmm"],
                              nombre_ae=errores_autoencoders["nombre_mejor_ae"])
-
         # --------------------------------------------------
-
         else:
             print("Opción no válida.")
-
 
 main()

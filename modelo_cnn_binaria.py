@@ -34,7 +34,7 @@ def preparar_datos_cnn_binaria(X_light, X_dark, X_light_test,
         y_train, y_val, y_test
     """
 
-    # Variables dependientes para luego comprobar rendimiento real del modelo
+    # Variables dependientes
     y_light = np.zeros(len(X_light), dtype=int)
     y_dark = np.ones(len(X_dark), dtype = int)
     y_light_test = np.zeros(len(X_light_test), dtype=int)
@@ -46,12 +46,12 @@ def preparar_datos_cnn_binaria(X_light, X_dark, X_light_test,
     y = np.concatenate([y_light, y_dark],axis=0)
     y_test = np.concatenate([y_light_test, y_dark_test],axis=0)
 
-    #Normalización (pruebas)
+    #Normalización
     scaler = MinMaxScaler()
     X = scaler.fit_transform(X)[..., np.newaxis] #train
     X_test = scaler.transform(X_test)[..., np.newaxis] #test
 
-    # Division y Shuffle
+    # Division
     X_train, X_val, y_train, y_val = train_test_split(
             X, y,
             test_size=val_size,
@@ -73,7 +73,6 @@ def preparar_datos_cnn_binaria(X_light, X_dark, X_light_test,
     print(f"y_test : {y_test.shape}")
 
     return (X_train, X_val, X_test, y_train, y_val, y_test)
-
 
 def build_cnn(input_shape):
 
@@ -126,7 +125,6 @@ def build_cnn(input_shape):
 
     return model
 
-
 def entrenar_modelo_cnn(X_light,X_dark,X_light_test,X_dark_test):
     """
     OBJ: llama a funciones auxiliares para entrenar el modelo CNN 
@@ -159,7 +157,6 @@ def entrenar_modelo_cnn(X_light,X_dark,X_light_test,X_dark_test):
     print("Entrenamiento de la red CNN completado.")
 
     return model, history, X_test, y_test
-
 
 def evaluar_cnn(model, history, X_test, y_true):
 

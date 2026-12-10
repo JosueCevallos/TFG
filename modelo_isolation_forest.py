@@ -141,7 +141,6 @@ def evaluar_isolation_forest(resultados, X_light_test, X_dark_test):
 
     # Scatter plot PCA del espacio de trazas
     # A diferencia del GMM, aquí el PCA opera sobre las trazas directamente,
-    # no sobre un vector de características extraídas manualmente.
 
     pca = PCA(n_components=2)
     X_all_2d = pca.fit_transform(X_test_norm)

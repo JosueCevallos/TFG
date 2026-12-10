@@ -37,7 +37,6 @@ def matriz_confusion(y_true, y_pred, title):
     guardar_figura(f"{title.replace(' ', '_').lower()}_matriz_confusion")
     plt.show()
 
-
 def curva_roc_y_AUC(y_true, y_scores, title):
     """
     OBJ: Representa la curva ROC y calcula el AUC.
@@ -66,7 +65,6 @@ def curva_roc_y_AUC(y_true, y_scores, title):
 
     return fpr, tpr, roc_auc
 
-
 def histograma_error_reconstruccion(err_reconstruccion_test, y_test, threshold, title, xlabel='Error de reconstrucción (MAE)'):
     """
     OBJ: Representa el histograma del score de test (error de reconstrucción,
@@ -93,7 +91,6 @@ def histograma_error_reconstruccion(err_reconstruccion_test, y_test, threshold, 
     guardar_figura(f"{title.replace(' ', '_').lower()}_histograma_error_reconstruccion")
     plt.show()
 
-
 def fpr_en_tpr(fpr, tpr, tpr_objetivo):
     """
     OBJ: Interpola la curva ROC para obtener la tasa de falsos positivos
@@ -106,7 +103,6 @@ def fpr_en_tpr(fpr, tpr, tpr_objetivo):
         (float) FPR interpolado en ese punto de operación.
     """
     return float(np.interp(tpr_objetivo, tpr, fpr))
-
 
 def tabla_operacion_modelos(modelos, tprs_objetivo=(0.95, 0.99)):
     """
@@ -149,4 +145,3 @@ def tabla_operacion_modelos(modelos, tprs_objetivo=(0.95, 0.99)):
     print("0.99). Cuanto más bajo, mejor.")
 
     return filas
-

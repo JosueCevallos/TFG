@@ -13,9 +13,6 @@ def guardar_figura(nombre):
     os.makedirs(FIGURAS_DIR, exist_ok=True)
     plt.savefig(os.path.join(FIGURAS_DIR, f"{nombre}.png"), dpi=150, bbox_inches="tight")
 
-""" BLOQUE MENU PRINCIPAL """
-
-
 def mostrar_estructura_dataset(root_file):
     """
     Muestra la estructura interna de los
@@ -33,7 +30,6 @@ def mostrar_estructura_dataset(root_file):
         print(f"    └── branches: {branches[i]}")
     
     return dataset_raw
-
 
 def cargar_datasets(light_dataset_raw, dark_dataset_raw):
     """
@@ -74,7 +70,6 @@ def cargar_datasets(light_dataset_raw, dark_dataset_raw):
     print(f"DARK_PULSES.shape  = {DARK_PULSES.shape}")
 
     return LIGHT_PULSES, DARK_PULSES
-
 
 def estudio_datasets(light_dataset, dark_dataset,n_trazas,ventana_ini,ventana_fin):
     """
@@ -236,7 +231,6 @@ def estudio_datasets(light_dataset, dark_dataset,n_trazas,ventana_ini,ventana_fi
     
     return trazas_light_sin_offset, trazas_dark_sin_offset
 
-
 def seleccionar_ventana_muestras(LIGHT_PULSES, DARK_PULSES, n_samples, inicio, fin):
     """
     OBJ: A partir de las trazas sin offset, se selecciona una ventana de muestras.
@@ -280,7 +274,6 @@ def seleccionar_ventana_muestras(LIGHT_PULSES, DARK_PULSES, n_samples, inicio, f
     # Primeras trazas LIGHT recortadas
     # ===================================
 
-    
     step_ticks = max(1, input_len // 5)
 
     plt.figure(figsize=(12, 6))
@@ -336,4 +329,3 @@ def seleccionar_ventana_muestras(LIGHT_PULSES, DARK_PULSES, n_samples, inicio, f
     plt.show()
     guardar_figura("estudio_pulso_medio_ventana")
     return np.array(trazas_light), np.array(trazas_dark), np.array(trazas_light_test), np.array(trazas_dark_test)
-

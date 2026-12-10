@@ -236,13 +236,11 @@ def entrenar_autoencoder_combined(X_light, X_dark, X_light_test, X_dark_test):
 
 def evaluar_autoencoders(resultados):
 
-    # ========== FUNCIONES DE PERDIDA DE CADA AUTOENCODER =============
     funciones_perdida_autoencoders(resultados["light"]["history"], resultados["dark"]["history"], resultados["combined"]["history"])
-    # == ERROR DE RECONSTRUCCION SOBRE X_val para posterior threshold ==
     errores_validacion = calcular_error_reconstruccion_autoencoders(resultados)
     resultados_roc = deteccion_anomalias(errores_validacion, resultados)
 
-    # Mejor variante (mayor AUC), la que se usará en
+    # Mejor variante (mayor AUC), que se usará en
     # la comparación final de todos los modelos
     mejor_variante = max(resultados_roc, key=lambda k: resultados_roc[k]["auc"])
     r_mejor = resultados_roc[mejor_variante]
@@ -412,7 +410,7 @@ def scatter_latente(encoder, X_test, y_test, titulo, nombre_archivo):
     ax.legend()
 
     # Cuadrícula más densa (espaciado adaptado al rango real de cada gráfica,
-    # en vez de un paso fijo que puede saturar el eje si el rango es amplio)
+    # para No saturar la grafica
     ax.xaxis.set_major_locator(ticker.MaxNLocator(nbins=10))
     ax.yaxis.set_major_locator(ticker.MaxNLocator(nbins=10))
     ax.xaxis.set_minor_locator(ticker.AutoMinorLocator())

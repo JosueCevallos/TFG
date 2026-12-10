@@ -67,7 +67,6 @@ def build_cnn_regresion(input_shape):
 
     return model
 
-
 def preparar_datos_cnn_regresion(X_light):
     """
     OBJ: Calcular el target (V_min) y preparar train/val para la CNN de
@@ -102,7 +101,6 @@ def preparar_datos_cnn_regresion(X_light):
 
     return X_train_norm, X_val_norm, y_train_norm, y_val_norm, mean_X, std_X, mean_y, std_y
 
-
 def entrenar_cnn_regresion(X_light):
     """
     OBJ: entrenar la CNN de regresión. Solo se entrena con pulsos LIGHT.
@@ -130,7 +128,7 @@ def entrenar_cnn_regresion(X_light):
     print("Entrenamiento de la CNN de regresión completado.")
 
     # Error de predicción sobre la validación Light propia (no vista en el
-    # ajuste), para calibrar después el umbral de 
+    # ajuste), para calibrar después el umbral
     y_pred_val = cnn_reg.predict(X_val, verbose=0).flatten()
     err_val = np.abs(y_val - y_pred_val)
 
@@ -143,7 +141,6 @@ def entrenar_cnn_regresion(X_light):
         "std_y": std_y,
         "err_val": err_val,
     }
-
 
 def evaluar_cnn_regresion(resultados_reg, X_light_test, X_dark_test):
     """

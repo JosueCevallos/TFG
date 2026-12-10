@@ -33,7 +33,6 @@ def normalizar_caracteristicas(F_train, F_test=None):
 
     return F_train_norm, F_test_norm, scaler
 
-
 def extraer_caracteristicas(pulsos):
     """
     OBJ: Extraer un vector reducido de características para el GMM.
@@ -76,7 +75,6 @@ def extraer_caracteristicas(pulsos):
 
     return np.array(features)
 
-
 def comparar_bic(F_train, titulo, nombre_figura, max_componentes=10):
     """
     OBJ: Calcular el criterio BIC para distintos números de componentes
@@ -115,7 +113,6 @@ def comparar_bic(F_train, titulo, nombre_figura, max_componentes=10):
 
     return mejor_k
 
-
 def _entrenar_gmm_variante(F_train_norm, titulo, nombre_figura_bic):
     """Selecciona el nº de componentes vía BIC y entrena el GMM final de esa variante."""
     n_components = comparar_bic(F_train_norm, titulo, nombre_figura_bic)
@@ -135,7 +132,6 @@ def _entrenar_gmm_variante(F_train_norm, titulo, nombre_figura_bic):
     print(f"Iteraciones : {gmm.n_iter_}")
 
     return gmm
-
 
 def entrenar_gmm(X_light, X_dark, X_light_test, X_dark_test):
     """
@@ -219,7 +215,6 @@ def entrenar_gmm(X_light, X_dark, X_light_test, X_dark_test):
     }
 
     return resultados
-
 
 def evaluar_gmm(resultados):
     """
