@@ -43,9 +43,10 @@ CNN_DROPOUT_RATE = 0.18
 CNN_LEARNING_RATE = 5.2e-4
 #CNN Hiperparámetros
 
-PERCENTILE_THRESHOLD = 95
-PERCENTILE_THRESHOLD_GMM = 7
+PERCENTILE_THRESHOLD = 85
+PERCENTILE_THRESHOLD_GMM = 12
 PERCENTILE_THRESHOLD_IF = 5
+PERCENTILE_THRESHOLD_REG = 90  # igual criterio que el autoencoder: error alto = anomalía
 
 # HIPERPARAMETROS ISOLATION FOREST
 N_ESTIMATORS = 100
@@ -87,7 +88,7 @@ def main():
     LIGHT_PULSES = None
     DARK_PULSES  = None
     X_light = X_dark = X_light_test = X_dark_test = None
-    model = history = X_test_cnn = y_test_cnn = None
+    model = history = X_test_cnn = y_true_cnn = None
     y_proba = y_pred = roc_auc_cnn = fpr_cnn = tpr_cnn = None
     resultados_autoencoders = None
     errores_autoencoders    = None
@@ -95,7 +96,7 @@ def main():
     resultados_gmm = None
     resultados_if = None
     resultados_reg = None
-    err_reg_light = err_reg_dark = roc_auc_reg = fpr_reg = tpr_reg = None
+    resultados_reg_eval = None
 
     while True:
 
@@ -144,8 +145,8 @@ def main():
         elif opcion == "5":
 
             print("\n[Módulo CNN Binaria]")
-            model, history, X_test_cnn, y_test_cnn = entrenar_modelo_cnn(X_light, X_dark, X_light_test, X_dark_test)
-            y_proba, y_pred, roc_auc_cnn, fpr_cnn, tpr_cnn = evaluar_cnn(model, history, X_test_cnn, y_test_cnn)
+            model, history, X_test_cnn, y_true_cnn = entrenar_modelo_cnn(X_light, X_dark, X_light_test, X_dark_test)
+            y_proba, y_pred, roc_auc_cnn, fpr_cnn, tpr_cnn = evaluar_cnn(model, history, X_test_cnn, y_true_cnn)
             print("\n Fin CNN Binaria ")
         # --------------------------------------------------
         # 6. AUTOENCODERS
@@ -156,6 +157,7 @@ def main():
             print("Entrenamiento completado.")
             errores_autoencoders = evaluar_autoencoders(resultados_autoencoders)
             print("Fin de la evaluación.")
+            visualizar_scatterplots_autoencoders(resultados_autoencoders)
 
         # --------------------------------------------------
         # 7. GMM
@@ -179,8 +181,8 @@ def main():
         # --------------------------------------------------
         elif opcion == "9":
             print("\n[Módulo CNN de regresión]")
-            resultados_reg = entrenar_cnn_regresion(X_light, X_dark)
-            err_reg_light, err_reg_dark, roc_auc_reg, fpr_reg, tpr_reg = evaluar_cnn_regresion(resultados_reg)
+            resultados_reg = entrenar_cnn_regresion(X_light)
+            resultados_reg_eval = evaluar_cnn_regresion(resultados_reg, X_light_test, X_dark_test)
         # --------------------------------------------------
         # 10. Comparación
         # --------------------------------------------------
@@ -190,7 +192,7 @@ def main():
                              errores_autoencoders["roc_auc_ae"], errores_autoencoders["fpr_ae"], errores_autoencoders["tpr_ae"],
                              resultados_gmm["roc_auc_gmm"], resultados_gmm["fpr_gmm"], resultados_gmm["tpr_gmm"],
                              resultados_if["roc_auc_if"], resultados_if["fpr_if"], resultados_if["tpr_if"],
-                             roc_auc_reg, fpr_reg, tpr_reg,
+                             resultados_reg_eval["roc_auc_reg"], resultados_reg_eval["fpr_reg"], resultados_reg_eval["tpr_reg"],
                              nombre_gmm=resultados_gmm["nombre_mejor_gmm"],
                              nombre_ae=errores_autoencoders["nombre_mejor_ae"])
 
@@ -213,7 +215,7 @@ PASOS_PREVIOS = {
     "7":  ["X_light"],
     "8":  ["X_light"],
     "9":  ["X_light"],
-    "10": ["roc_auc_cnn", "errores_autoencoders", "resultados_gmm", "resultados_if", "roc_auc_reg"],
+    "10": ["roc_auc_cnn", "errores_autoencoders", "resultados_gmm", "resultados_if", "resultados_reg_eval"],
 }
 
 
@@ -323,8 +325,7 @@ def estudio_datasets(light_dataset, dark_dataset,n_trazas,ventana_ini,ventana_fi
     # ===================================
     # Trazas LIGHT individuales en escala temporal (Con vs Sin Offset)
     # ===================================
-    #TESTING
-    """
+    
     fig, axes = plt.subplots(n_trazas, 2, figsize=(18, 2 * n_trazas))
     if n_trazas == 1:
         axes = np.expand_dims(axes, axis=0)
@@ -345,7 +346,7 @@ def estudio_datasets(light_dataset, dark_dataset,n_trazas,ventana_ini,ventana_fi
         axes[i, 1].set_title(f"Traza LIGHT {i} (Sin offset)")
         axes[i, 1].yaxis.set_major_locator(ticker.MultipleLocator(5))
     plt.tight_layout()
-    #guardar_figura("comparativa_trazas_temporales_light")
+    guardar_figura("comparativa_trazas_temporales_light")
     plt.show()
 
     # ===================================
@@ -375,7 +376,7 @@ def estudio_datasets(light_dataset, dark_dataset,n_trazas,ventana_ini,ventana_fi
     ax2.xaxis.set_major_locator(ticker.MultipleLocator(600))
 
     plt.tight_layout()
-    #guardar_figura("comparativa_primeras_trazas_light")
+    guardar_figura("comparativa_primeras_trazas_light")
     plt.show()
 
     # ===================================
@@ -405,13 +406,13 @@ def estudio_datasets(light_dataset, dark_dataset,n_trazas,ventana_ini,ventana_fi
     ax2.xaxis.set_major_locator(ticker.MultipleLocator(600))
 
     plt.tight_layout()
-    #guardar_figura("comparativa_trazas_dark")
+    guardar_figura("comparativa_trazas_dark")
     plt.show()
-    """
+    
     # ===================================
     # Subplots de Pulsos Medios (con vs sin offset)
     # ===================================
-    """
+    
     mean_light = np.mean(light_dataset, axis=0)
     mean_dark = np.mean(dark_dataset, axis=0)
 
@@ -447,9 +448,9 @@ def estudio_datasets(light_dataset, dark_dataset,n_trazas,ventana_ini,ventana_fi
     ax2.legend()
 
     plt.tight_layout()
-    #guardar_figura("estudio_pulso_medio_ventana")
+    guardar_figura("estudio_pulso_medio_ventana")
     plt.show()
-    """
+    
     return trazas_light_sin_offset, trazas_dark_sin_offset
 
 def seleccionar_ventana_muestras(LIGHT_PULSES, DARK_PULSES, n_samples, inicio, fin):
@@ -481,9 +482,9 @@ def seleccionar_ventana_muestras(LIGHT_PULSES, DARK_PULSES, n_samples, inicio, f
         trazas_light.append(traza[inicio:fin])
     for traza in DARK_PULSES[:n_samples]:
         trazas_dark.append(traza[inicio:fin])
-    for traza in LIGHT_PULSES[n_samples:n_samples+500]: #SOLO PARA TESTING
+    for traza in LIGHT_PULSES[n_samples:n_samples+1000]: #SOLO PARA TESTING
         trazas_light_test.append(traza[inicio:fin])
-    for traza in DARK_PULSES[n_samples:n_samples+500]: #SOLO PARA TESTING
+    for traza in DARK_PULSES[n_samples:n_samples+1000]: #SOLO PARA TESTING
         trazas_dark_test.append(traza[inicio:fin])
 
     input_len = fin - inicio
@@ -494,10 +495,8 @@ def seleccionar_ventana_muestras(LIGHT_PULSES, DARK_PULSES, n_samples, inicio, f
     # ===================================
     # Primeras trazas LIGHT recortadas
     # ===================================
-    # separación dinámica de marcas del eje X
 
-    #TESTING
-    """
+    
     step_ticks = max(1, input_len // 5)
 
     plt.figure(figsize=(12, 6))
@@ -551,7 +550,7 @@ def seleccionar_ventana_muestras(LIGHT_PULSES, DARK_PULSES, n_samples, inicio, f
     ax.xaxis.set_major_locator(ticker.MultipleLocator(step_ticks))
     plt.legend()
     plt.show()
-    """
+    guardar_figura("estudio_pulso_medio_ventana")
     return np.array(trazas_light), np.array(trazas_dark), np.array(trazas_light_test), np.array(trazas_dark_test)
 
 def entrenar_modelo_cnn(X_light,X_dark,X_light_test,X_dark_test):
@@ -604,7 +603,7 @@ def preparar_datos_cnn_binaria(X_light, X_dark, X_light_test,
         y_train, y_val, y_test
     """
 
-    # Variables dependientes
+    # Variables dependientes para luego comprobar rendimiento real del modelo
     y_light = np.zeros(len(X_light), dtype=int)
     y_dark = np.ones(len(X_dark), dtype = int)
     y_light_test = np.zeros(len(X_light_test), dtype=int)
@@ -628,21 +627,6 @@ def preparar_datos_cnn_binaria(X_light, X_dark, X_light_test,
             stratify=y,
             random_state=random_state)
     
-    #Shuffle del conjunto de testing
-    indices_test = np.random.permutation(len(X_test))
-    X_test = X_test[indices_test]
-    y_test = y_test[indices_test]
-
-    
-    #indices = np.random.permutation(len(X))
-    #X = X[indices]
-    #y = y[indices]
-
-    # Normalización (test con las estadísticas de train)
-    #mean_train = np.mean(X)
-    #std_train = np.std(X)
-    #X = ((X - mean_train) / std_train)[..., np.newaxis]
-    #X_test = ((X_test - mean_train) / std_train)[..., np.newaxis]
 
     # Resumen
     print("\n===================================")
@@ -710,7 +694,7 @@ def build_cnn(input_shape):
 
     return model
 
-def evaluar_cnn(model, history, X_test_cnn, y_test_cnn):
+def evaluar_cnn(model, history, X_test, y_true):
 
     plt.plot(history.history['accuracy'], label='training accuracy')
     plt.plot(history.history['val_accuracy'], label = 'val_accuracy')
@@ -718,22 +702,19 @@ def evaluar_cnn(model, history, X_test_cnn, y_test_cnn):
     plt.legend()
     plt.ylabel('Accuracy')
     plt.ylim([0.5, 1])
-    #guardar_figura("cnn_binaria_curva_accuracy")
+    guardar_figura("cnn_binaria_curva_accuracy")
     plt.show()
     print("\n")
-    loss, accuracy = model.evaluate(X_test_cnn, y_test_cnn)
+    loss, accuracy = model.evaluate(X_test, y_true)
 
     print(f"Validation accuracy: {accuracy:.4f}")
     print("\n")
 
-    # Predicciones
-    y_proba = model.predict(X_test_cnn, verbose=0).flatten()
+    y_proba = model.predict(X_test, verbose=0).flatten()
     y_pred = (y_proba >= 0.5).astype(int)
-    # Informe
-    print(classification_report(y_test_cnn,y_pred,target_names=["Light", "Dark"]))
+    print(classification_report(y_true,y_pred,target_names=["Light", "Dark"]))
 
-    # Matriz de confusión
-    cm = confusion_matrix(y_test_cnn.astype(int), y_pred)
+    cm = confusion_matrix(y_true.astype(int), y_pred)
 
     plt.figure(figsize=(5, 4))
     sns.heatmap(
@@ -750,12 +731,12 @@ def evaluar_cnn(model, history, X_test_cnn, y_test_cnn):
     plt.title("Matriz de confusión — CNN Binaria")
 
     plt.tight_layout()
-    #guardar_figura("cnn_binaria_matriz_confusion")
+    guardar_figura("cnn_binaria_matriz_confusion")
     plt.show()
     print("\n")
-    # ROC (y_proba ya es P(Dark=1=anomalía), igual que y_test_cnn)
+    # ROC (y_proba ya es P(Dark=1=anomalía), igual que y_true)
     fpr_cnn, tpr_cnn, thresholds = roc_curve(
-        y_test_cnn,
+        y_true,
         y_proba
     )
 
@@ -780,7 +761,7 @@ def evaluar_cnn(model, history, X_test_cnn, y_test_cnn):
     plt.legend()
     plt.grid(True, linewidth=0.4)
     plt.tight_layout()
-    #guardar_figura("cnn_binaria_roc")
+    guardar_figura("cnn_binaria_roc")
     plt.show()
 
     return y_proba, y_pred, roc_auc_cnn, fpr_cnn, tpr_cnn
@@ -832,10 +813,6 @@ def prepara_datos_autoencoder(X_light, X_dark, X_light_test, X_dark_test, modelo
     X_val   = scaler.transform(X_val_raw)[..., np.newaxis]
     X_test  = scaler.transform(X_test)[..., np.newaxis]
 
-    #Shuffle del conjunto de testing
-    indices_test = np.random.permutation(len(X_test))
-    X_test = X_test[indices_test]
-    y_test = y_test[indices_test]
 
     return X_train, X_val, X_test, y_test
 
@@ -923,8 +900,6 @@ def entrenar_autoencoders(X_light, X_dark, X_light_test, X_dark_test):
 
     """
     PARA EL AUTOENCODER COMBINED, SE COMBINA EL CONJUNTO DE DATOS LIGHT+DARK PARA SU ENTRENAMIENTO
-    LA SUMA DE AMBOS CONJUNTOS DOBLA EL CONJUNTO DE ENTRENAMIENTO CON RESPECTO A LOS AUTOENCODERS LIGHT
-    Y DARK POR SEPARADO, POR TANTO SE PERDERÍA LA OBJETIVIDAD DEL EXPERIMENTO.
     """
     resultados = {
             "light": entrenar_autoencoder_light(X_light, X_dark, X_light_test, X_dark_test),
@@ -1014,9 +989,8 @@ def evaluar_autoencoders(resultados):
     errores_validacion = calcular_error_reconstruccion_autoencoders(resultados)
     resultados_roc = deteccion_anomalias(errores_validacion, resultados)
 
-    # Mejor variante (mayor AUC), la que se usará como "el Autoencoder" en
-    # la comparación final de todos los modelos (opción 10 del menú) —
-    # mismo criterio que evaluar_gmm().
+    # Mejor variante (mayor AUC), la que se usará en
+    # la comparación final de todos los modelos
     mejor_variante = max(resultados_roc, key=lambda k: resultados_roc[k]["auc"])
     r_mejor = resultados_roc[mejor_variante]
     print(f"Mejor variante de Autoencoder: {r_mejor['titulo']} (AUC={r_mejor['auc']:.3f})")
@@ -1120,17 +1094,13 @@ def deteccion_anomalias(errores_autoencoders, resultados):
 
         # Predicciones basadas en el umbral
         y_pred = (err_reconstruccion_test > thresholds[variante]).astype(int)
-        # Informe de clasificación
         print(f"\nInforme de clasificación para Autoencoder {variante.capitalize()}:")
         print(classification_report(y_test, y_pred, target_names=["Normal", "Anomalía"]))
-        # Accuracy
         accuracy = accuracy_score(y_test, y_pred)
         print(f"Accuracy: {accuracy:.3f}")
         # Histograma de errores de reconstruccion sobre X_test
         histograma_error_reconstruccion(err_reconstruccion_test, y_test, thresholds[variante], f"Histograma — Autoencoder {variante.capitalize()}")
-        # Matriz de confusión
         matriz_confusion(y_test, y_pred, f"Matriz de confusión — Autoencoder {variante.capitalize()}")
-        # Curva ROC
         titulo_variante = f"Autoencoder {variante.capitalize()}"
         fpr, tpr, roc_auc_variante = curva_roc_y_AUC(y_test, err_reconstruccion_test, f"Curva ROC — {titulo_variante}")
         resultados_roc[variante] = {"fpr": fpr, "tpr": tpr, "auc": roc_auc_variante, "titulo": titulo_variante}
@@ -1193,45 +1163,6 @@ def curva_roc_y_AUC(y_true, y_scores, title):
 
     return fpr, tpr, roc_auc
 
-def comparar_roc_autoencoders(errores_autoencoders):
-    """
-    OBJ: Calcular y comparar la curva ROC/AUC de las 3 variantes de
-         autoencoder (Solo Light, Solo Dark, Light+Dark), para poder ver
-         qué variante discrimina mejor antes de pasar a la comparación
-         final de todos los modelos (opción 10 del menú).
-    PARAMS:
-        errores_autoencoders : (dict) salida de
-            calcula_error_reconstruccion_autoencoders().
-    RETURNS:
-        resultados_roc : (dict) por variante, con fpr/tpr/auc/titulo.
-        mejor_variante : (str) clave ("light"/"dark"/"combined") de la
-                          variante con mayor AUC.
-    """
-    colores_ae = {'light': 'orange', 'dark': 'steelblue', 'combined': 'seagreen'}
-
-    resultados_roc = calcular_roc_autoencoders(errores_autoencoders)
-
-    plt.figure(figsize=(7, 6))
-    for variante, r in resultados_roc.items():
-        plt.plot(r["fpr"], r["tpr"], color=colores_ae[variante], linewidth=2,
-                  label=f'{r["titulo"]} (AUC={r["auc"]:.3f})')
-
-    plt.plot([0, 1], [0, 1], 'k--', linewidth=0.8)
-    plt.xlabel('Tasa de falsos positivos')
-    plt.ylabel('Tasa de verdaderos positivos')
-    plt.title('Comparación de las 3 variantes de Autoencoder')
-    plt.legend(loc='lower right')
-    plt.grid(True, linewidth=0.4)
-    plt.tight_layout()
-    #guardar_figura("autoencoders_roc_comparacion_variantes")
-    plt.show()
-
-    mejor_variante = max(resultados_roc, key=lambda k: resultados_roc[k]["auc"])
-    print(f"Mejor variante de Autoencoder: {resultados_roc[mejor_variante]['titulo']} "
-          f"(AUC={resultados_roc[mejor_variante]['auc']:.3f})")
-
-    return resultados_roc, mejor_variante
-
 def histograma_error_reconstruccion(err_reconstruccion_test, y_test, threshold, title, xlabel='Error de reconstrucción (MAE)'):
     """
     OBJ: Representa el histograma del score de test (error de reconstrucción,
@@ -1257,45 +1188,6 @@ def histograma_error_reconstruccion(err_reconstruccion_test, y_test, threshold, 
     plt.tight_layout()
     guardar_figura(f"{title.replace(' ', '_').lower()}_histograma_error_reconstruccion")
     plt.show()
-
-def calcular_roc_autoencoders(errores_autoencoders):
-    """
-    OBJ: Calcular fpr/tpr/AUC de las 3 variantes de autoencoder a partir de
-         sus errores de reconstrucción, teniendo en cuenta que la clase
-         considerada "anomalía" depende de con qué clase se entrenó cada
-         variante (igual criterio que evaluar_gmm(): con Light se entrena
-         para reconocer Light como normal y Dark como anomalía; con Dark,
-         al revés; con Light+Dark no hay clase "no vista", se reporta con
-         Dark como anomalía a modo de referencia). Función pura (sin
-         gráficas), reutilizada tanto por comparar_roc_autoencoders() como
-         por comparar_modelos().
-    PARAMS:
-        errores_autoencoders : (dict) salida de
-            calcula_error_reconstruccion_autoencoders().
-    RETURNS:
-        resultados_roc : (dict) por variante, con fpr/tpr/auc/titulo.
-    """
-    etiquetas_ae = {'light': 'Autoencoder Solo Light',
-                     'dark': 'Autoencoder Solo Dark',
-                     'combined': 'Autoencoder Light+Dark'}
-    clase_anomala_ae = {'light': 'dark', 'dark': 'light', 'combined': 'dark'}
-
-    resultados_roc = {}
-    for variante, errores in errores_autoencoders.items():
-        err_on_light = errores["err_on_light"]
-        err_on_dark  = errores["err_on_dark"]
-
-        scores = np.concatenate([err_on_light, err_on_dark])
-        if clase_anomala_ae[variante] == 'dark':
-            labels = np.concatenate([np.zeros(len(err_on_light)), np.ones(len(err_on_dark))])
-        else:
-            labels = np.concatenate([np.ones(len(err_on_light)), np.zeros(len(err_on_dark))])
-
-        fpr, tpr, _ = roc_curve(labels, scores)
-        roc_auc = auc(fpr, tpr)
-        resultados_roc[variante] = {"fpr": fpr, "tpr": tpr, "auc": roc_auc, "titulo": etiquetas_ae[variante]}
-
-    return resultados_roc
 
 # =============================================
 # SCATTER PLOTS DEL ESPACIO LATENTE (PCA 2D)
@@ -1362,7 +1254,7 @@ def scatter_latente(encoder, X_light, X_dark, titulo, nombre_archivo):
     ax.grid(which='minor', color='gray',  linestyle=':',  linewidth=0.3, zorder=0)
 
     plt.tight_layout()
-    #guardar_figura(nombre_archivo)
+    guardar_figura(nombre_archivo)
     plt.show()
 
 # ==================================================
@@ -1461,7 +1353,7 @@ def comparar_bic(F_train, titulo, nombre_figura, max_componentes=10):
     plt.title(f'Selección del número de gaussianas — {titulo}')
     plt.grid(True)
     plt.tight_layout()
-    #guardar_figura(nombre_figura)
+    guardar_figura(nombre_figura)
     plt.show()
 
     mejor_k = componentes[bic.index(min(bic))]
@@ -1524,12 +1416,7 @@ def entrenar_gmm(X_light, X_dark, X_light_test, X_dark_test):
     y_true_dark  = np.concatenate([np.ones(len(X_light_test), dtype=int), np.zeros(len(X_dark_test), dtype=int)], axis=0) # pulsos light (anomalías-1) y pulsos dark (normales-0)
     y_true_combined = np.concatenate([np.zeros(len(X_light_test), dtype=int), np.ones(len(X_dark_test), dtype=int)], axis=0) # pulsos light (normales-0) y pulsos dark (anomalías-1)
     #Primer bloque Light - segundo bloque dark
-    #Shuffle del conjunto de testing
-    indices_test = np.random.permutation(len(X_test))
-    X_test = X_test[indices_test]
-    y_true_light = y_true_light[indices_test]
-    y_true_dark = y_true_dark[indices_test]
-    y_true_combined = y_true_combined[indices_test]
+    #y_true_combined = y_true_combined[indices_test]
 
     # División train/val de cada conjunto (sobre las características SIN normalizar,
     # para que el scaler no vea nunca los datos de validación)
@@ -1537,10 +1424,7 @@ def entrenar_gmm(X_light, X_dark, X_light_test, X_dark_test):
     F_dark_train_raw,  F_dark_val_raw  = train_test_split(F_dark,  test_size=0.2, random_state=42)
     F_both_train_raw,  F_both_val_raw  = train_test_split(F_both,  test_size=0.2, random_state=42)
 
-    # Normalización: cada variante usa los estadísticos de SU PROPIO conjunto
-    # de entrenamiento (ya separado de validación); esos mismos estadísticos
-    # se reutilizan para normalizar validación y el test combinado (sin fuga
-    # de información).
+    # Normalización: cada variante usa los estadísticos de SU PROPIO conjunto de entrenamiento
     F_light_train, F_light_val, scaler_light = normalizar_caracteristicas(F_light_train_raw, F_light_val_raw)
     F_light_test_norm = scaler_light.transform(X_test)
     F_dark_train,  F_dark_val,  scaler_dark  = normalizar_caracteristicas(F_dark_train_raw,  F_dark_val_raw)
@@ -1579,12 +1463,6 @@ def entrenar_gmm(X_light, X_dark, X_light_test, X_dark_test):
     }
 
     return resultados
-
-def calcular_scores_gmm(gmm, F_light_norm, F_dark_norm):
-    """Score de anomalía = log-verosimilitud negada (score alto = más anómalo)."""
-    scores_light = -gmm.score_samples(F_light_norm)
-    scores_dark  = -gmm.score_samples(F_dark_norm)
-    return scores_light, scores_dark
 
 def evaluar_gmm(resultados):
     """
@@ -1630,7 +1508,6 @@ def evaluar_gmm(resultados):
         histograma_error_reconstruccion(test_scores, y_true, threshold, f"Histograma — GMM {variante.capitalize()}",
                                          xlabel='Log-verosimilitud (score_samples)')
 
-        # Matriz de confusión (gráfica)
         matriz_confusion(y_true, y_pred, f"Matriz de confusión — GMM {variante.capitalize()}")
 
         # Curva ROC / AUC (score continuo = -log-verosimilitud, para que
@@ -1666,20 +1543,19 @@ def evaluar_gmm(resultados):
         "nombre_mejor_gmm": titulos_gmm[mejor_variante],
     }
 
+# ==================================================
+# ============ BLOQUE ISOLATION FOREST =============
+# ==================================================
 def entrenar_isolation_forest(X_light):
     """
     OBJ: Entrenar Isolation Forest sobre las trazas LIGHT normalizadas (sin
-         extracción de características). Reserva un 20% de Light como
-         validación (no vista en el ajuste, independiente del test final)
-         para calibrar después el umbral de clasificación — Opción B:
-         percentil sobre esta validación propia, igual criterio que el GMM
-         (ver PERCENTILE_THRESHOLD_GMM).
+         extracción de características).
     PARAMS:
         X_light : (np.ndarray) Pulsos LIGHT crudos de entrenamiento (N, 1200), sin canal.
     RETURNS:
         resultados : (dict) con el modelo entrenado, los parámetros de
                      normalización (mean_if, std_if) y la validación Light
-                     ya normalizada (X_light_val_norm), necesarios para
+                     ya normalizada (X_val), necesarios para
                      evaluar_isolation_forest().
     """
     print("\n[Entrenamiento Isolation Forest]")
@@ -1728,49 +1604,39 @@ def evaluar_isolation_forest(resultados, X_light_test, X_dark_test):
     modelo_if = resultados["modelo"]
     mean_if   = resultados["mean_if"]
     std_if    = resultados["std_if"]
-    X_light_val_norm = resultados["X_light_val_norm"]
+    X_val = resultados["X_light_val_norm"]
 
-    X_light_val_if_norm = (X_light_test - mean_if) / std_if
-    X_dark_if_norm       = (X_dark_test  - mean_if) / std_if
+    X_test = np.vstack([X_light_test, X_dark_test])
+    y_true = np.concatenate([np.zeros(len(X_light_test), dtype=int), np.ones(len(X_dark_test), dtype=int)]) #pulsos light (normales-0) y pulsos dark (anomalías-1)
+    X_test_norm = (X_test - mean_if) / std_if
 
-    print(f"Shape light test para IF: {X_light_val_if_norm.shape}")
-    print(f"Shape dark test para IF:  {X_dark_if_norm.shape}")
+    print(f"Shape del conjunto de test: {X_test.shape}")
 
     # score_samples: valores más negativos = más anómalos (evaluado sobre
     # el conjunto de test, no visto en el entrenamiento)
-    scores_light = modelo_if.score_samples(X_light_val_if_norm)
-    scores_dark  = modelo_if.score_samples(X_dark_if_norm)
+    scores = modelo_if.score_samples(X_test_norm)
 
-    print(f"Score medio light: {np.mean(scores_light):.4f} ± {np.std(scores_light):.4f}")
-    print(f"Score medio dark:  {np.mean(scores_dark):.4f} ± {np.std(scores_dark):.4f}")
+    print(f"Score medio light: {np.mean(scores[y_true == 0]):.4f} ± {np.std(scores[y_true == 0]):.4f}")
+    print(f"Score medio dark:  {np.mean(scores[y_true == 1]):.4f} ± {np.std(scores[y_true == 1]):.4f}")
 
-    # Etiquetas reales: Dark = anomalía = 1, Light = normal = 0
-    labels_all = np.concatenate([
-        np.zeros(len(scores_light)),
-        np.ones(len(scores_dark))
-    ])
-
-    # Detección de anomalías (Opción B): percentil bajo del score_samples sobre
-    # la validación Light propia (no vista en el ajuste, independiente del
-    # test), igual criterio que PERCENTILE_THRESHOLD_GMM. score_samples bajo =
-    # camino corto = anomalía.
-    val_scores = modelo_if.score_samples(X_light_val_norm)
+    # Detección de anomalías: percentil se calcula sobre el conjunto de validación propia,
+    # igual criterio que PERCENTILE_THRESHOLD_GMM. score_samples bajo = camino corto = anomalía.
+    val_scores = modelo_if.score_samples(X_val)
     threshold_if = np.percentile(val_scores, PERCENTILE_THRESHOLD_IF)
     print(f"Umbral (percentil={PERCENTILE_THRESHOLD_IF} de la validación Light): {threshold_if:.4f}")
 
-    scores_concat = np.concatenate([scores_light, scores_dark])
-    y_pred = (scores_concat < threshold_if).astype(int)
+    y_pred = (scores < threshold_if).astype(int)
 
-    acc_if = accuracy_score(labels_all, y_pred)
-    report_if = classification_report(labels_all, y_pred, target_names=["Normal", "Anomalía"])
+    acc_if = accuracy_score(y_true, y_pred)
+    report_if = classification_report(y_true, y_pred, target_names=["Normal", "Anomalía"])
     print(f"Accuracy (umbral por percentil de validación): {acc_if:.3f}")
     print(report_if)
 
     # Distribución de scores, con la línea del umbral (score_samples sin negar:
     # a la izquierda del umbral = anomalía, camino corto; a la derecha = normal, camino largo)
     plt.figure(figsize=(8, 4))
-    plt.hist(scores_light, bins=40, alpha=0.6, color='orange', density=True, label='Light')
-    plt.hist(scores_dark,  bins=40, alpha=0.6, color='black',  density=True, label='Dark')
+    plt.hist(scores[y_true == 0], bins=40, alpha=0.6, color='orange', density=True, label='Light')
+    plt.hist(scores[y_true == 1], bins=40, alpha=0.6, color='black',  density=True, label='Dark')
     plt.axvline(threshold_if, color='red', linestyle='--', label=f'Threshold ({threshold_if:.3f})')
     plt.xlabel('Score de anomalía (score_samples — más bajo = camino más corto = más anómalo)')
     plt.ylabel('Densidad')
@@ -1778,18 +1644,16 @@ def evaluar_isolation_forest(resultados, X_light_test, X_dark_test):
     plt.legend()
     plt.grid(True, linewidth=0.4)
     plt.tight_layout()
-    #guardar_figura("isolation_forest_distribucion_score")
+    guardar_figura("isolation_forest_distribucion_score")
     plt.show()
 
-    # Matriz de confusión (gráfica)
-    matriz_confusion(labels_all, y_pred, "Matriz de confusión — Isolation Forest")
+    matriz_confusion(y_true, y_pred, "Matriz de confusión — Isolation Forest")
 
-    # ROC: aquí SÍ se niega el score (-scores_concat), pero solo porque roc_curve()
-    # asume "score alto = clase positiva (anomalía)" — es una exigencia de esa
-    # función, no de la lógica de clasificación en sí (que usa el score sin negar).
-    scores_all = -scores_concat
+    # ROC: aquí se niega el score (-scores), pero solo porque roc_curve()
+    # asume score alto = clase positiva (anomalía)
+    scores_all = -scores
 
-    fpr_if, tpr_if, _ = roc_curve(labels_all, scores_all)
+    fpr_if, tpr_if, _ = roc_curve(y_true, scores_all)
     roc_auc_if = auc(fpr_if, tpr_if)
 
     plt.figure(figsize=(7, 6))
@@ -1801,30 +1665,32 @@ def evaluar_isolation_forest(resultados, X_light_test, X_dark_test):
     plt.legend()
     plt.grid(True, linewidth=0.4)
     plt.tight_layout()
-    #guardar_figura("isolation_forest_roc")
+    guardar_figura("isolation_forest_roc")
     plt.show()
 
     print(f"Isolation Forest AUC: {roc_auc_if:.4f}")
 
-    # ── Scatter plot PCA del espacio de trazas ────────────────────────────────
+    # Scatter plot PCA del espacio de trazas
     # A diferencia del GMM, aquí el PCA opera sobre las trazas directamente,
     # no sobre un vector de características extraídas manualmente.
 
     pca = PCA(n_components=2)
-    X_all_2d = pca.fit_transform(np.vstack([X_light_val_if_norm, X_dark_if_norm]))
+    X_all_2d = pca.fit_transform(X_test_norm)
     varianza = pca.explained_variance_ratio_
 
+    n_light = len(X_light_test)  # X_test_norm está en orden [light_test, dark_test]
+
     # Score de anomalía como color continuo para los dark
-    scores_dark_color = -scores_dark  # más alto = más anómalo
+    scores_dark_color = -scores[y_true == 1]  # más alto = más anómalo
 
     fig, axes = plt.subplots(1, 2, figsize=(14, 6))
 
     # Panel izquierdo: coloreado por clase
-    axes[0].scatter(X_all_2d[:len(X_light_val_if_norm), 0],
-                    X_all_2d[:len(X_light_val_if_norm), 1],
+    axes[0].scatter(X_all_2d[:n_light, 0],
+                    X_all_2d[:n_light, 1],
                     c='orange', alpha=0.5, s=12, label='Light', zorder=3)
-    axes[0].scatter(X_all_2d[len(X_light_val_if_norm):, 0],
-                    X_all_2d[len(X_light_val_if_norm):, 1],
+    axes[0].scatter(X_all_2d[n_light:, 0],
+                    X_all_2d[n_light:, 1],
                     c='black', alpha=0.5, s=12, label='Dark', zorder=3)
     axes[0].set_xlabel(f'PC1 ({varianza[0]*100:.1f}%)')
     axes[0].set_ylabel(f'PC2 ({varianza[1]*100:.1f}%)')
@@ -1834,13 +1700,13 @@ def evaluar_isolation_forest(resultados, X_light_test, X_dark_test):
 
     # Panel derecho: coloreado por score de anomalía (solo dark)
     sc = axes[1].scatter(
-        X_all_2d[len(X_light_val_if_norm):, 0],
-        X_all_2d[len(X_light_val_if_norm):, 1],
+        X_all_2d[n_light:, 0],
+        X_all_2d[n_light:, 1],
         c=scores_dark_color, cmap='RdYlGn_r',
         alpha=0.7, s=15, zorder=3
     )
-    axes[1].scatter(X_all_2d[:len(X_light_val_if_norm), 0],
-                    X_all_2d[:len(X_light_val_if_norm), 1],
+    axes[1].scatter(X_all_2d[:n_light, 0],
+                    X_all_2d[:n_light, 1],
                     c='orange', alpha=0.3, s=8, label='Light', zorder=2)
     plt.colorbar(sc, ax=axes[1], label='Score de anomalía')
     axes[1].set_xlabel(f'PC1 ({varianza[0]*100:.1f}%)')
@@ -1851,7 +1717,7 @@ def evaluar_isolation_forest(resultados, X_light_test, X_dark_test):
 
     plt.suptitle('Isolation Forest — Espacio de trazas (PCA 2D)', y=1.01)
     plt.tight_layout()
-    #guardar_figura("isolation_forest_pca_espacio_trazas")
+    guardar_figura("isolation_forest_pca_espacio_trazas")
     plt.show()
 
     resultados_if = {
@@ -1859,8 +1725,8 @@ def evaluar_isolation_forest(resultados, X_light_test, X_dark_test):
         "roc_auc_if": roc_auc_if,
         "fpr_if": fpr_if,
         "tpr_if": tpr_if,
-        "scores_light": scores_light,
-        "scores_dark": scores_dark,
+        "scores_light": scores[y_true == 0],
+        "scores_dark": scores[y_true == 1],
         "threshold_if": threshold_if,
         "y_pred": y_pred,
         "accuracy": acc_if,
@@ -1869,6 +1735,268 @@ def evaluar_isolation_forest(resultados, X_light_test, X_dark_test):
 
     return resultados_if
 
+# ==================================================
+# ============ BLOQUE CNN DE REGRESION =============
+# ==================================================
+def build_cnn_regresion(input_shape):
+    """
+    OBJ: Construye la arquitectura de la CNN de regresión.
+        Misma estructura convolucional que la CNN binaria (usa los mismos
+        hiperparámetros globales CNN_*); cambia la salida (lineal) y la
+        función de pérdida (MAE).
+    PARAMS:
+        input_shape : (tuple) Forma de entrada (N, 1200, 1) para la CNN de regresión.
+    RETURNS:
+        model : (tf.keras.Model) Modelo compilado, sin entrenar.
+    """
+    model = models.Sequential()
+    initializer = initializers.GlorotUniform()
+
+    for i in range(CNN_NUM_CONV_LAYERS):
+        if i == 0:
+            model.add(layers.Conv1D(
+                filters=CNN_NUM_FILTERS, 
+                kernel_size=CNN_KERNEL_SIZE,
+                activation='tanh', 
+                kernel_initializer=initializer,
+                input_shape=input_shape
+            ))
+        else:
+            model.add(layers.Conv1D(
+                filters=CNN_NUM_FILTERS, 
+                kernel_size=CNN_KERNEL_SIZE,
+                activation='tanh', 
+                kernel_initializer=initializer
+            ))
+        model.add(layers.MaxPooling1D(pool_size=2))
+
+    model.add(layers.Flatten())
+
+    units = CNN_DENSE_INITIAL_UNITS
+    for _ in range(CNN_NUM_DENSE_LAYERS):
+        model.add(layers.Dense(units, activation='relu', kernel_initializer=initializer))
+        model.add(layers.Dropout(CNN_DROPOUT_RATE))
+        units = units // 2
+
+    # Salida de regresión: 1 neurona, activación lineal
+    model.add(layers.Dense(1, activation='linear', name='output_regresion'))
+
+    model.compile(
+        optimizer=tf.keras.optimizers.Adam(learning_rate=CNN_LEARNING_RATE),
+        loss='mae',
+        metrics=['mae']
+    )
+
+    return model
+
+def preparar_datos_cnn_regresion(X_light):
+    """
+    OBJ: Calcular el target (V_min) y preparar train/val para la CNN de
+         regresión. Solo usa Light (es el único conjunto con el que se
+         entrena). División train/val ANTES de normalizar, para que el
+         scaler no vea nunca los datos de validación.
+    PARAMS:
+        X_light : (np.ndarray) Pulsos LIGHT crudos de entrenamiento (N, 1200), en V, offset eliminado.
+    RETURNS:
+        X_l_train, X_l_val, y_l_train, y_l_val : conjuntos normalizados de train/val.
+        mean, std, mean_y, std_y : (float) parámetros de normalización
+                     (entrada y target), calculados SOLO con train — necesarios
+                     para evaluar_cnn_regresion().
+    """
+    # Target: V_min de cada traza (proporcional a la energía)
+    y_Vmin = np.min(X_light, axis=1)
+
+    # División train/val ANTES de normalizar (sobre datos crudos)
+    X_train_raw, X_val_raw, y_train_raw, y_val_raw = train_test_split(
+        X_light, y_Vmin, test_size=0.2, random_state=42)
+
+    # Normalización: SOLO con estadísticas de train (entrada y target)
+    mean_X, std_X = np.mean(X_train_raw), np.std(X_train_raw)
+    mean_y,   std_y   = np.mean(y_train_raw), np.std(y_train_raw)
+
+    X_train_norm = ((X_train_raw - mean_X) / std_X)[..., np.newaxis]
+    X_val_norm   = ((X_val_raw   - mean_X) / std_X)[..., np.newaxis]
+    y_train_norm = (y_train_raw - mean_y) / std_y
+    y_val_norm   = (y_val_raw   - mean_y) / std_y
+
+    print(f"Train: {X_train_norm.shape} | Val: {X_val_norm.shape}")
+
+    return X_train_norm, X_val_norm, y_train_norm, y_val_norm, mean_X, std_X, mean_y, std_y
+
+def entrenar_cnn_regresion(X_light):
+    """
+    OBJ: entrenar la CNN de regresión. Solo se entrena con pulsos LIGHT.
+    PARAMS:
+        X_light : (np.ndarray) Pulsos LIGHT crudos de entrenamiento (N, 1200).
+    RETURNS:
+        resultados : (dict) modelo, history y parámetros de normalización,
+                     necesarios para evaluar_cnn_regresion().
+    """
+    print("\n[Entrenamiento CNN Regresión]")
+
+    X_train, X_val, y_train, y_val, mean_X, std_X, mean_y, std_y = preparar_datos_cnn_regresion(X_light)
+    #y_train e y_val son V_min normalizados del conjunto de train y val
+    cnn_reg = build_cnn_regresion(input_shape=X_train.shape[1:])
+    cnn_reg.summary()
+
+    history_reg = cnn_reg.fit(
+        X_train, y_train,
+        validation_data=(X_val, y_val),
+        epochs=EPOCHS,
+        batch_size=CNN_BATCH_SIZE,
+        shuffle=True
+    )
+
+    print("Entrenamiento de la CNN de regresión completado.")
+
+    # Error de predicción sobre la validación Light propia (no vista en el
+    # ajuste), para calibrar después el umbral de 
+    y_pred_val = cnn_reg.predict(X_val, verbose=0).flatten()
+    err_val = np.abs(y_val - y_pred_val)
+
+    return {
+        "modelo": cnn_reg,
+        "history": history_reg,
+        "mean_X": mean_X,
+        "std_X": std_X,
+        "mean_y": mean_y,
+        "std_y": std_y,
+        "err_val": err_val,
+    }
+
+def evaluar_cnn_regresion(resultados_reg, X_light_test, X_dark_test):
+    """
+    OBJ: Evaluar la CNN de regresión sobre el conjunto de test combinado
+         (X_light_test + X_dark_test), no visto ni en el entrenamiento ni
+         en la validación: curva de aprendizaje, distribución del target
+         real por clase, detección de anomalías (umbral por percentil),
+         distribución del error de predicción y curva ROC (error de
+         predicción como score de anomalía).
+    PARAMS:
+        resultados_reg : (dict) salida de entrenar_cnn_regresion().
+        X_light_test, X_dark_test : (np.ndarray) Pulsos LIGHT y DARK de test, sin canal.
+    RETURNS:
+        resultados_reg_eval : (dict) err_reg_light, err_reg_dark, roc_auc_reg,
+                     fpr_reg, tpr_reg, threshold_reg, y_pred, accuracy,
+                     classification_report.
+    """
+    print("\n[Evaluación CNN Regresión]")
+
+    cnn_reg     = resultados_reg["modelo"]
+    history_reg = resultados_reg["history"]
+    mean_X, std_X = resultados_reg["mean_X"], resultados_reg["std_X"]
+    mean_y,   std_y   = resultados_reg["mean_y"],   resultados_reg["std_y"]
+
+    # Target real (V_min) del conjunto de test
+    y_light_test_real = np.min(X_light_test, axis=1)
+    y_dark_test_real  = np.min(X_dark_test,  axis=1)
+
+    print(f"Rango V_min light (test): {y_light_test_real.min():.4f} a {y_light_test_real.max():.4f} V")
+    print(f"Rango V_min dark (test):  {y_dark_test_real.min():.4f} a {y_dark_test_real.max():.4f} V")
+
+    plt.figure(figsize=(8, 4))
+    plt.hist(y_light_test_real * 1000, bins=40, alpha=0.6, color='orange', density=True, label='Light')
+    plt.hist(y_dark_test_real  * 1000, bins=40, alpha=0.6, color='black',  density=True, label='Dark')
+    plt.xlabel('V_min (mV)')
+    plt.ylabel('Densidad')
+    plt.title('Distribución del target de regresión por clase (test)')
+    plt.legend()
+    plt.grid(True, linewidth=0.4)
+    plt.tight_layout()
+    plt.show()
+
+    # Normalización del conjunto de test, con las estadísticas de TRAIN
+    X_light_test = ((X_light_test - mean_X) / std_X)[..., np.newaxis]
+    X_dark_test  = ((X_dark_test  - mean_X) / std_X)[..., np.newaxis]
+    y_light_test_real = (y_light_test_real - mean_y) / std_y
+    y_dark_test_real  = (y_dark_test_real  - mean_y) / std_y
+
+    # Curva de aprendizaje
+    plt.figure(figsize=(7, 4))
+    plt.plot(history_reg.history['loss'],     color='steelblue', label='Train MAE')
+    plt.plot(history_reg.history['val_loss'], color='steelblue', linestyle='--', label='Val MAE')
+    plt.xlabel('Epoca')
+    plt.ylabel('MAE')
+    plt.title('Curva de aprendizaje — CNN Regresión')
+    plt.legend()
+    plt.grid(True, linewidth=0.4)
+    plt.tight_layout()
+    guardar_figura("cnn_regresion_curva_aprendizaje")
+    plt.show()
+
+    # Error de predicción por pulso (score de anomalía), sobre el test real
+    y_pred_light = cnn_reg.predict(X_light_test, verbose=0).flatten()
+    y_pred_dark  = cnn_reg.predict(X_dark_test,  verbose=0).flatten()
+
+    err_reg_light = np.abs(y_light_test_real - y_pred_light)
+    err_reg_dark  = np.abs(y_dark_test_real  - y_pred_dark)
+
+    # Detección de anomalías: percentil alto del error de predicción sobre la
+    # validación Light propia (error alto = anomalía, igual criterio que el autoencoder)
+    threshold_reg = np.percentile(resultados_reg["err_val"], PERCENTILE_THRESHOLD_REG)
+    print(f"Umbral (percentil={PERCENTILE_THRESHOLD_REG} de la validación Light): {threshold_reg:.4f}")
+
+    scores_all = np.concatenate([err_reg_light, err_reg_dark])
+    y_true = np.concatenate([
+        np.zeros(len(err_reg_light)),  # light = normal = 0
+        np.ones(len(err_reg_dark))     # dark  = anomalía = 1
+    ])
+    y_pred = (scores_all > threshold_reg).astype(int)
+
+    acc_reg = accuracy_score(y_true, y_pred)
+    report_reg = classification_report(y_true, y_pred, target_names=["Normal", "Anomalía"])
+    print(f"Accuracy (umbral por percentil de validación): {acc_reg:.3f}")
+    print(report_reg)
+
+    # Distribución del error, con la línea del umbral
+    plt.figure(figsize=(8, 4))
+    plt.hist(err_reg_light, bins=40, alpha=0.6, color='orange', density=True, label='Light')
+    plt.hist(err_reg_dark,  bins=40, alpha=0.6, color='black',  density=True, label='Dark')
+    plt.axvline(threshold_reg, color='red', linestyle='--', label=f'Threshold ({threshold_reg:.3f})')
+    plt.xlabel('Error de predicción de V_min (unidades normalizadas)')
+    plt.ylabel('Densidad')
+    plt.title('Distribución del error de predicción — CNN Regresión')
+    plt.legend()
+    plt.grid(True, linewidth=0.4)
+    plt.tight_layout()
+    guardar_figura("cnn_regresion_distribucion_error")
+    plt.show()
+
+    matriz_confusion(y_true, y_pred, "Matriz de confusión — CNN Regresión")
+
+    # Curva ROC: error de predicción como score de anomalía (reutiliza
+    # scores_all/y_true ya calculados para la detección de anomalías)
+    fpr_reg, tpr_reg, _ = roc_curve(y_true, scores_all)
+    roc_auc_reg = auc(fpr_reg, tpr_reg)
+
+    plt.figure(figsize=(7, 6))
+    plt.plot(fpr_reg, tpr_reg, color='crimson', linewidth=2,
+              label=f'CNN Regresión (AUC={roc_auc_reg:.3f})')
+    plt.plot([0, 1], [0, 1], 'k--', linewidth=0.8)
+    plt.xlabel('Tasa de falsos positivos')
+    plt.ylabel('Tasa de verdaderos positivos')
+    plt.title('Curva ROC — CNN Regresión')
+    plt.legend()
+    plt.grid(True, linewidth=0.4)
+    plt.tight_layout()
+    guardar_figura("cnn_regresion_roc")
+    plt.show()
+
+    print(f"CNN Regresión AUC: {roc_auc_reg:.4f}")
+
+    return {
+        "err_reg_light": err_reg_light,
+        "err_reg_dark": err_reg_dark,
+        "roc_auc_reg": roc_auc_reg,
+        "fpr_reg": fpr_reg,
+        "tpr_reg": tpr_reg,
+        "threshold_reg": threshold_reg,
+        "y_pred": y_pred,
+        "accuracy": acc_reg,
+        "classification_report": report_reg,
+    }
+
+# ================= BLOQUE COMPARACIÓN ===============
 def fpr_en_tpr(fpr, tpr, tpr_objetivo):
     """
     OBJ: Interpola la curva ROC para obtener la tasa de falsos positivos
@@ -1986,265 +2114,12 @@ def comparar_modelos(roc_auc_cnn, fpr_cnn, tpr_cnn,
     plt.legend(loc='lower right')
     plt.grid(True, linewidth=0.4)
     plt.tight_layout()
-    #guardar_figura("roc_comparacion_completa")
+    guardar_figura("roc_comparacion_completa")
     plt.show()
 
     tabla_operacion_modelos(modelos_roc)
 
     print("Comparación completada.")
-
-# ==================================================
-# ============ BLOQUE CNN DE REGRESION =============
-# ==================================================
-def build_cnn_regresion(input_shape, num_conv_layers, num_filters,
-                        kernel_size, dense_initial_units,
-                        num_dense_layers, dropout_rate, learning_rate):
-    """
-    OBJ: Construye la arquitectura de la CNN de regresión.
-        Misma estructura convolucional que la CNN binaria; cambia
-        la salida (sigmoid) y función de pérdida (MAE).
-    PARAMS:
-        input_shape : (tuple) Forma de entrada, p.ej. (1200, 1).
-        num_conv_layers, num_filters, kernel_size : (int) Hiperparámetros conv.
-        dense_initial_units, num_dense_layers, dropout_rate : (int/float) Hiperparámetros densos.
-        learning_rate : (float) Tasa de aprendizaje del optimizador Adam.
-    RETURNS:
-        model : (tf.keras.Model) Modelo compilado, sin entrenar.
-    """
-    model = models.Sequential()
-    initializer = initializers.GlorotUniform()
-
-    for i in range(num_conv_layers):
-        if i == 0:
-            model.add(layers.Conv1D(
-                filters=num_filters, kernel_size=kernel_size,
-                activation='tanh', kernel_initializer=initializer,
-                input_shape=input_shape
-            ))
-        else:
-            model.add(layers.Conv1D(
-                filters=num_filters, kernel_size=kernel_size,
-                activation='tanh', kernel_initializer=initializer
-            ))
-        model.add(layers.MaxPooling1D(pool_size=2))
-
-    model.add(layers.Flatten())
-
-    units = dense_initial_units
-    for _ in range(num_dense_layers):
-        model.add(layers.Dense(units, activation='relu', kernel_initializer=initializer))
-        model.add(layers.Dropout(dropout_rate))
-        units = units // 2
-
-    # Salida de regresión: 1 neurona, activación lineal
-    model.add(layers.Dense(1, activation='linear', name='output_regresion'))
-
-    model.compile(
-        optimizer=tf.keras.optimizers.Adam(learning_rate=learning_rate),
-        loss='mae',
-        metrics=['mae']
-    )
-
-    return model
-
-def preparar_datos_cnn_regresion(X_light, X_dark, test_size_val=0.2, random_state=42):
-    """
-    OBJ: Calcular el target (V_min), normalizar trazas y target (con
-         parámetros calculados solo a partir de light). Split
-         train/val (solo light, mismo criterio que el autoencoder).
-    PARAMS:
-        X_light, X_dark : (np.ndarray) Pulsos crudos (N, 1200), en V, offset eliminado.
-        test_size_val : (float) Porcentaje de validación.
-        random_state : (int) Semilla.
-    RETURNS:
-        X_l_train, X_l_val, y_l_train, y_l_val : conjuntos de entrenamiento/validación (solo light).
-        X_light_norm, X_dark_norm : (np.ndarray) trazas normalizadas con canal, (N, 1200, 1).
-        y_light_norm, y_dark_norm : (np.ndarray) targets normalizados, (N,).
-        mean_reg, std_reg, mean_y, std_y : (float) parámetros de normalización (para desnormalizar luego si hace falta).
-    """
-    # Target: V_min de cada traza (proporcional a la energía)
-    y_light_reg = np.min(X_light, axis=1)
-    y_dark_reg  = np.min(X_dark,  axis=1)
-
-    print(f"Rango V_min light: {y_light_reg.min():.4f} a {y_light_reg.max():.4f} V")
-    print(f"Rango V_min dark:  {y_dark_reg.min():.4f} a {y_dark_reg.max():.4f} V")
-
-    plt.figure(figsize=(8, 4))
-    plt.hist(y_light_reg * 1000, bins=40, alpha=0.6, color='orange', density=True, label='Light')
-    plt.hist(y_dark_reg  * 1000, bins=40, alpha=0.6, color='black',  density=True, label='Dark')
-    plt.xlabel('V_min (mV)')
-    plt.ylabel('Densidad')
-    plt.title('Distribución del target de regresión por clase')
-    plt.legend()
-    plt.grid(True, linewidth=0.4)
-    plt.tight_layout()
-    plt.show()
-
-    #Normalización de las trazas (entrada), con parámetros de light
-    mean_reg = np.mean(X_light)
-    std_reg  = np.std(X_light)
-
-    X_light_norm = ((X_light - mean_reg) / std_reg)[..., np.newaxis]
-    X_dark_norm  = ((X_dark  - mean_reg) / std_reg)[..., np.newaxis]
-
-    #Normalización del target (salida), con parámetros de light
-    mean_y = np.mean(y_light_reg)
-    std_y  = np.std(y_light_reg)
-
-    y_light_norm = (y_light_reg - mean_y) / std_y
-    y_dark_norm  = (y_dark_reg  - mean_y) / std_y
-
-    # Split train/val solo con light
-    X_l_train, X_l_val, y_l_train, y_l_val = train_test_split(X_light_norm, y_light_norm,
-        test_size=test_size_val, random_state=random_state)
-
-    print(f"Train: {X_l_train.shape} | Val: {X_l_val.shape}")
-
-    return (X_l_train, X_l_val, y_l_train, y_l_val,
-            X_light_norm, X_dark_norm, y_light_norm, y_dark_norm,
-            mean_reg, std_reg, mean_y, std_y)
-
-def entrenar_cnn_regresion(X_light, X_dark):
-    """
-    OBJ: entrenar la CNN de regresión.
-    PARAMS:
-        X_light, X_dark : (np.ndarray) Pulsos crudos de entrenamiento (N, 1200).
-    RETURNS:
-        resultados : (dict) modelo, history y todo lo necesario para evaluar después.
-    """
-    print("\n[Entrenamiento CNN Regresión]")
-
-    (X_l_train, X_l_val, y_l_train, y_l_val,
-     X_light_norm, X_dark_norm, y_light_norm, y_dark_norm,
-     mean_reg, std_reg, mean_y, std_y) = preparar_datos_cnn_regresion(X_light, X_dark)
-
-    cnn_reg = build_cnn_regresion(
-        input_shape         = X_l_train.shape[1:],
-        num_conv_layers     = CNN_NUM_CONV_LAYERS,
-        num_filters         = CNN_NUM_FILTERS,
-        kernel_size         = CNN_KERNEL_SIZE,
-        dense_initial_units = CNN_DENSE_INITIAL_UNITS,
-        num_dense_layers    = CNN_NUM_DENSE_LAYERS,
-        dropout_rate        = CNN_DROPOUT_RATE,
-        learning_rate       = CNN_LEARNING_RATE
-    )
-    cnn_reg.summary()
-
-    history_reg = cnn_reg.fit(
-        X_l_train, y_l_train,
-        validation_data=(X_l_val, y_l_val),
-        epochs=EPOCHS,
-        batch_size=CNN_BATCH_SIZE,
-        shuffle=True
-    )
-
-    print("Entrenamiento de la CNN de regresión completado.")
-
-    return {
-        "modelo": cnn_reg,
-        "history": history_reg,
-        "X_light_norm": X_light_norm,
-        "X_dark_norm": X_dark_norm,
-        "y_light_norm": y_light_norm,
-        "y_dark_norm": y_dark_norm,
-        "mean_y": mean_y,
-        "std_y": std_y
-    }
-
-def evaluar_cnn_regresion(resultados_reg):
-    """
-    OBJ: Evaluar la CNN de regresión: curva de aprendizaje, distribución
-         del error de predicción por clase, scatter V_min real vs predicho
-         y curva ROC (usando el error de predicción como score de anomalía).
-    PARAMS:
-        resultados_reg : (dict) salida de entrenar_cnn_regresion().
-    RETURNS:
-        err_reg_light, err_reg_dark : (np.ndarray) errores de predicción por clase.
-        roc_auc_reg : (float) AUC de la curva ROC.
-        fpr_reg, tpr_reg : (np.ndarray) puntos de la curva ROC.
-    """
-    print("\n[Evaluación CNN Regresión]")
-
-    cnn_reg      = resultados_reg["modelo"]
-    history_reg  = resultados_reg["history"]
-    X_light_norm = resultados_reg["X_light_norm"]
-    X_dark_norm  = resultados_reg["X_dark_norm"]
-    y_light_norm = resultados_reg["y_light_norm"]
-    y_dark_norm  = resultados_reg["y_dark_norm"]
-
-    # Curva de aprendizaje
-    plt.figure(figsize=(7, 4))
-    plt.plot(history_reg.history['loss'],     color='steelblue', label='Train MAE')
-    plt.plot(history_reg.history['val_loss'], color='steelblue', linestyle='--', label='Val MAE')
-    plt.xlabel('Epoca')
-    plt.ylabel('MAE')
-    plt.title('Curva de aprendizaje — CNN Regresión')
-    plt.legend()
-    plt.grid(True, linewidth=0.4)
-    plt.tight_layout()
-    #guardar_figura("cnn_regresion_curva_aprendizaje")
-    plt.show()
-
-    # Error de predicción por pulso (score de anomalía)
-    y_pred_light = cnn_reg.predict(X_light_norm, verbose=0).flatten()
-    y_pred_dark  = cnn_reg.predict(X_dark_norm,  verbose=0).flatten()
-
-    err_reg_light = np.abs(y_light_norm - y_pred_light)
-    err_reg_dark  = np.abs(y_dark_norm  - y_pred_dark)
-
-    # Distribución del error
-    plt.figure(figsize=(8, 4))
-    plt.hist(err_reg_light, bins=40, alpha=0.6, color='orange', density=True, label='Light')
-    plt.hist(err_reg_dark,  bins=40, alpha=0.6, color='black',  density=True, label='Dark')
-    plt.xlabel('Error de predicción de V_min (unidades normalizadas)')
-    plt.ylabel('Densidad')
-    plt.title('Distribución del error de predicción — CNN Regresión')
-    plt.legend()
-    plt.grid(True, linewidth=0.4)
-    plt.tight_layout()
-    #guardar_figura("cnn_regresion_distribucion_error")
-    plt.show()
-
-    # Scatter V_min real vs predicho
-    plt.figure(figsize=(7, 6))
-    plt.scatter(y_light_norm, y_pred_light, c='orange', alpha=0.4, s=10, label='Light')
-    plt.scatter(y_dark_norm,  y_pred_dark,  c='black',  alpha=0.4, s=10, label='Dark')
-    plt.plot([-3, 3], [-3, 3], 'r--', linewidth=1, label='Predicción perfecta')
-    plt.xlabel('V_min real (normalizado)')
-    plt.ylabel('V_min predicho (normalizado)')
-    plt.title('V_min real vs predicho — CNN Regresión')
-    plt.legend()
-    plt.grid(True, linewidth=0.4)
-    plt.tight_layout()
-    #guardar_figura("cnn_regresion_scatter_real_vs_predicho")
-    plt.show()
-
-    # Curva ROC: error de predicción como score de anomalía
-    scores_all = np.concatenate([err_reg_light, err_reg_dark])
-    labels_all = np.concatenate([
-        np.zeros(len(err_reg_light)),  # light = normal = 0
-        np.ones(len(err_reg_dark))     # dark  = anomalía = 1
-    ])
-
-    fpr_reg, tpr_reg, _ = roc_curve(labels_all, scores_all)
-    roc_auc_reg = auc(fpr_reg, tpr_reg)
-
-    plt.figure(figsize=(7, 6))
-    plt.plot(fpr_reg, tpr_reg, color='crimson', linewidth=2,
-              label=f'CNN Regresión (AUC={roc_auc_reg:.3f})')
-    plt.plot([0, 1], [0, 1], 'k--', linewidth=0.8)
-    plt.xlabel('Tasa de falsos positivos')
-    plt.ylabel('Tasa de verdaderos positivos')
-    plt.title('Curva ROC — CNN Regresión')
-    plt.legend()
-    plt.grid(True, linewidth=0.4)
-    plt.tight_layout()
-    #guardar_figura("cnn_regresion_roc")
-    plt.show()
-
-    print(f"CNN Regresión AUC: {roc_auc_reg:.4f}")
-
-    return err_reg_light, err_reg_dark, roc_auc_reg, fpr_reg, tpr_reg
 
 # ================= BLOQUE MAIN ===============
 main()

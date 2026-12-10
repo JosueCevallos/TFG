@@ -160,3 +160,28 @@ promediada sobre todos los puntos) usado en el GMM sobre solo 3 características
 
 **Estado:** corregido — en ambas funciones se divide train/val antes de
 ajustar el scaler, que ahora se fija solo con las estadísticas de train.
+
+## 🔵 Observación de análisis — Autoencoder Light: anomalías no detectadas muy cerca del umbral
+
+**Ubicación:** depuración manual de `evaluar_autoencoders()` (threshold=0.0817340108432057)
+
+No es un bug del código — es una reflexión surgida al depurar manualmente los resultados del
+Autoencoder Light (75 anomalías no detectadas, varias con error de reconstrucción muy próximo
+al umbral, p.ej. 0.08137219 frente a 0.08173401).
+
+El hecho de que existan casos tan cercanos al umbral no debería interpretarse como un fallo
+menor del modelo, sino como una consecuencia esperable de fijar un corte duro sobre un score
+continuo: siempre habrá pulsos a uno u otro lado por un margen mínimo. Es posible desplazar el
+umbral (bajando el percentil de la validación) para capturar estos casos, pero a costa de
+aumentar los falsos positivos sobre Light — el mismo compromiso recall/precisión observado en
+el resto de modelos, que motivaría calibrar el umbral de forma más rigurosa (p.ej. vía el
+índice de Youden sobre la curva ROC, en vez de un percentil fijo). Sin embargo, antes de
+ajustar el umbral conviene considerar una lectura alternativa: estos casos "casi detectados"
+podrían no ser ruido del modelo, sino precisamente el subconjunto de pulsos Dark físicamente
+parecidos a Light (los fotones de cuerpo negro cercanos a 1064 nm, indistinguibles por la
+resolución energética del TES) que ya se documenta como hallazgo transversal en las
+conclusiones de este trabajo — si un pulso Dark es casi idéntico a uno Light, es razonable que
+su error de reconstrucción caiga cerca del umbral de "normalidad", no por limitación del
+autoencoder, sino porque el pulso es, en la práctica, casi normal.
+
+**Estado:** sin acción por ahora — el usuario sigue la depuración manual por su cuenta.
