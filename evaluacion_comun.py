@@ -4,6 +4,7 @@ from sklearn.metrics import auc
 from sklearn.metrics import confusion_matrix
 from sklearn.metrics import roc_curve
 import matplotlib.pyplot as plt
+import matplotlib.ticker as ticker
 import numpy as np
 import seaborn as sns
 from datos import guardar_figura
@@ -65,7 +66,7 @@ def curva_roc_y_AUC(y_true, y_scores, title):
 
     return fpr, tpr, roc_auc
 
-def histograma_error_reconstruccion(err_reconstruccion_test, y_test, threshold, title, xlabel='Error de reconstrucción (MAE)'):
+def histograma_error_reconstruccion(err_reconstruccion_test, y_test, threshold, title, xlabel='Error de reconstrucción (MAE)', log_x=False):
     """
     OBJ: Representa el histograma del score de test (error de reconstrucción,
          log-verosimilitud, etc.) separado por clase real, con el umbral marcado.
@@ -75,13 +76,37 @@ def histograma_error_reconstruccion(err_reconstruccion_test, y_test, threshold, 
         threshold : (float) Umbral para la detección de anomalías.
         title : (str) Título de la gráfica.
         xlabel : (str) Etiqueta del eje X (depende de qué score se esté representando).
+        log_x : (bool) Si True, usa bins espaciados logarítmicamente y eje X
+                 en escala log — solo válido si el score es siempre > 0
+                 (en GMM, puede ser negativa).
     RETURNS:
         None
     """
+    if log_x:
+        positivos = err_reconstruccion_test[err_reconstruccion_test > 0]
+        # Percentil 1 en vez del mínimo real: evita que un puñado de valores casi
+        # nulos estiren el eje hacia la izquierda y dejen varias décadas vacías.
+        lo = np.percentile(positivos, 1)
+        hi = positivos.max()
+        bins = np.logspace(np.log10(lo), np.log10(hi), 30)
+    else:
+        bins = 30
+
     plt.figure(figsize=(7, 6))
-    plt.hist(err_reconstruccion_test[y_test == 0], bins=30, alpha=0.5, label='Normal', color='orange')
-    plt.hist(err_reconstruccion_test[y_test == 1], bins=30, alpha=0.5, label='Anomalía', color='steelblue')
+    plt.hist(err_reconstruccion_test[y_test == 0], bins=bins, alpha=0.5, label='Normal', color='orange')
+    plt.hist(err_reconstruccion_test[y_test == 1], bins=bins, alpha=0.5, label='Anomalía', color='steelblue')
     plt.axvline(threshold, color='red', linestyle='--', label=f'Threshold ({threshold:.3f})')
+    if log_x:
+        plt.xscale('log')
+        ax = plt.gca()
+        # Más marcas en el eje X: una por década (1, 10, 100...) y marcas intermedias
+        # (2, 3, 5, 7...), con formato decimal.
+        ax.xaxis.set_major_locator(ticker.LogLocator(base=10))
+        ax.xaxis.set_major_formatter(ticker.ScalarFormatter())
+        ax.xaxis.set_minor_locator(ticker.LogLocator(base=10, subs=(2, 3, 5, 7)))
+        ax.xaxis.set_minor_formatter(ticker.ScalarFormatter())
+        ax.tick_params(axis='x', which='minor', labelsize=8)
+        plt.setp(ax.xaxis.get_minorticklabels(), rotation=45)
     plt.xlabel(xlabel)
     plt.ylabel('Frecuencia')
     plt.title(title)
