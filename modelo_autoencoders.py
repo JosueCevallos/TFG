@@ -354,7 +354,7 @@ def deteccion_anomalias(errores_autoencoders, resultados):
         accuracy = accuracy_score(y_test, y_pred)
         print(f"Accuracy: {accuracy:.3f}")
         # Histograma de errores de reconstruccion sobre X_test
-        histograma_error_reconstruccion(err_reconstruccion_test, y_test, thresholds[variante], f"Histograma — Autoencoder {variante.capitalize()}")
+        histograma_error_reconstruccion(err_reconstruccion_test, y_test, thresholds[variante], f"Histograma — Autoencoder {variante.capitalize()}", log_x=True)
         matriz_confusion(y_test, y_pred, f"Matriz de confusión — Autoencoder {variante.capitalize()}")
         titulo_variante = f"Autoencoder {variante.capitalize()}"
         fpr, tpr, roc_auc_variante = curva_roc_y_AUC(y_test, err_reconstruccion_test, f"Curva ROC — {titulo_variante}")
